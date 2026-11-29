@@ -205,4 +205,46 @@ describe("getMutationCapability", () => {
   // construct such a case from -- `isTabRestrictedForRole`'s check in
   // `getMutationCapability` above stays in place as defense-in-depth for any
   // ceiling a future tab might reintroduce, it just has nothing to refuse today.
+
+  it("denies workspace-backed actions from a copy older than the workspace minimum", () => {
+    expect(
+      getMutationCapability({
+        role: "manager",
+        featureId: "bulk-assign",
+        permissions,
+        featurePermissions,
+        isReadOnly: false,
+        workspaceReady: true,
+        isAppOutdated: true,
+      }),
+    ).toEqual({ allowed: false, reason: "outdated-app" });
+  });
+
+  it("reports the permission denial ahead of the outdated-app one", () => {
+    expect(
+      getMutationCapability({
+        role: "supervisor",
+        featureId: "bulk-assign",
+        permissions,
+        featurePermissions,
+        isReadOnly: false,
+        workspaceReady: true,
+        isAppOutdated: true,
+      }),
+    ).toEqual({ allowed: false, reason: "page-not-editable" });
+  });
+
+  it("leaves browser-only actions alone when outdated — the gate is about the workspace", () => {
+    expect(
+      getMutationCapability({
+        role: "admin",
+        featureId: "edit-interface-labels",
+        permissions,
+        featurePermissions,
+        isReadOnly: false,
+        workspaceReady: true,
+        isAppOutdated: true,
+      }),
+    ).toEqual({ allowed: true, reason: null });
+  });
 });

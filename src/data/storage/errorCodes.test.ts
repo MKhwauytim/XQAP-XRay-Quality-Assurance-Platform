@@ -184,6 +184,8 @@ const PINNED_MEANINGS: Record<string, string> = {
     "the append-only event log gave up looking for a ROTATION TARGET it could trust. Every candidate segment name it tried, up to a small fixed bound (or the MAX_SEGMENT_SEQ ceiling), came back with an unconfirmed pre-write baseline — it could not prove the target was empty (or already held only what this writer put there), so writing to it risked silently truncating real content. Nothing on disk was touched by this failure: every segment this writer chain has ever sealed is untouched, and the batch that triggered this was never written anywhere. Retrying shortly, after the share's directory listing has had a chance to recover, is the right remedy — this is a listing/visibility problem, not data loss",
   "XQ-IO-039":
     "the browser's after-write Safe Browsing check failed on close() (AbortError 'Failed to perform Safe Browsing check.'), typically while the network is degraded. close() never replaced the destination, so nothing was written and retrying is safe. Reported only once the write retry ladder is spent",
+  "XQ-IO-040":
+    "write blocked: this copy of the app is older than the workspace's minimum app version (5-system/workspace-settings.json minAppVersion); reads stay allowed, the user must open the updated shared app file",
   "XQ-AUTH-001":
     "login rejected: unknown username or wrong password",
   "XQ-AUTH-002":

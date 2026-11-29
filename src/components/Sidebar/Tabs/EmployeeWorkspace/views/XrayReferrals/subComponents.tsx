@@ -838,6 +838,10 @@ export function ReferralStatsStrip({
     { label: "مكتملة", value: stats.submitted.toLocaleString("ar-SA-u-nu-latn"), tone: "done" },
     { label: "معلقة", value: stats.onHold.toLocaleString("ar-SA-u-nu-latn"), tone: "hold" },
     { label: "لم تبدأ", value: stats.notStarted.toLocaleString("ar-SA-u-nu-latn"), tone: "pending" },
+    // Only when there is something to report: an answer still in this browser.
+    ...(stats.unsent > 0
+      ? [{ label: L.ew_unsent_tile_label, value: stats.unsent.toLocaleString("ar-SA-u-nu-latn"), tone: "hold", title: L.ew_unsent_tile_title }]
+      : []),
     { label: "المستبدلة \\ المحالة", value: stats.replaced.toLocaleString("ar-SA-u-nu-latn"), tone: "replaced" },
     { label: "نسبة الإنجاز", value: `${stats.completionPct}%`, tone: "done" },
   ];

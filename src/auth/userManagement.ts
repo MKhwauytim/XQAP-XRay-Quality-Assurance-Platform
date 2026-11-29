@@ -312,6 +312,11 @@ export const MANAGED_FEATURE_GROUPS: readonly FeatureGroup[] = [
         description: "تغيير عدد الثواني بين عمليات المزامنة التلقائية لكل الأجهزة",
       },
       {
+        id: "settings.minAppVersion",
+        label: "تعديل الحد الأدنى لنسخة التطبيق",
+        description: "منع النسخ الأقدم من التطبيق من الحفظ في مساحة العمل أو إلغاء هذا المنع",
+      },
+      {
         id: "settings.adminAccount",
         label: "تعديل حساب المدير",
         description: "تغيير طريقة تسجيل دخول المدير أو كلمة مرور حساب المدير الأساسي",
@@ -379,7 +384,7 @@ export const TAB_FEATURE_MAP: Readonly<Record<string, readonly string[]>> = {
   "user-management":    ["manage-users", "reset-passwords", "edit-permissions"],
   "reports":            ["export-reports", "report-designer.edit"],
   "archive":            ["archive.closeMonth", "archive.createBackup", "archive.restoreBackup"],
-  "settings":           ["view-error-log", "edit-interface-labels", "settings.syncInterval", "settings.adminAccount"],
+  "settings":           ["view-error-log", "edit-interface-labels", "settings.syncInterval", "settings.minAppVersion", "settings.adminAccount"],
 };
 
 /** Reverse lookup: feature ID → parent tab ID. */
@@ -449,6 +454,9 @@ const FEATURE_DEFAULTS: Record<string, Partial<Record<AuthRole, boolean>>> = {
   // Admin-only by default: the cadence is workspace-wide, so a single careless
   // change affects every client on the shared folder.
   "settings.syncInterval": { guest: false, employee: false, supervisor: false, manager: false },
+  // Admin-only by default: it can stop every stale copy in the department from
+  // saving, so it carries the same blast radius as the sync cadence.
+  "settings.minAppVersion": { guest: false, employee: false, supervisor: false, manager: false },
   // Admin-only by default: this gates the bootstrap admin passcode/login method
   // itself (audit finding 13) — no non-admin role should ever be able to grant
   // this to itself even hypothetically.

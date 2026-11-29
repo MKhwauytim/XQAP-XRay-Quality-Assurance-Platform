@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { OutdatedAppError, RUNNING_APP_VERSION, setAppVersionGate } from "../storage/appVersionGate";
 import { createMemoryDirectory } from "../storage/memoryDirectory";
 import { safeWriteJson } from "../storage/safeWrite";
 import { getPopulationMonthDir, getSampleMainDir } from "../workspace/workspacePaths";
 import { buildAssignEvent } from "./distributionLog";
 import {
+  appendDistributionEventSegment,
   loadImmutableDistributionEvents,
   writeImmutableDistributionEvent,
 } from "./distributionEventStore";
@@ -101,5 +103,27 @@ describe("loadImmutableDistributionEvents — concurrency-safe (Task 4)", () => 
     await writable.close();
 
     await expect(loadImmutableDistributionEvents(dir)).rejects.toThrow(/Cannot read immutable distribution event/);
+  });
+});
+
+describe("minimum app version gate", () => {
+  const aboveRunning = `${Number(RUNNING_APP_VERSION.split(".")[0]) + 1}.0.0`;
+  afterEach(() => setAppVersionGate({ minVersion: null, exempt: false }));
+
+  it("refuses an immutable event write from an outdated copy, without creating the folder", async () => {
+    const root = createMemoryDirectory();
+    const dir = await getSampleMainDir(root, "5-May-2026", true);
+    setAppVersionGate({ minVersion: aboveRunning, exempt: false });
+    const event = buildAssignEvent({ xrayImageId: "A1", assignedTo: "alice", eventBy: "admin" });
+    await expect(writeImmutableDistributionEvent(dir, event)).rejects.toThrow(OutdatedAppError);
+    await expect(dir.getDirectoryHandle("distribution.events")).rejects.toThrow();
+  });
+
+  it("refuses a segment append from an outdated copy", async () => {
+    const root = createMemoryDirectory();
+    const dir = await getSampleMainDir(root, "5-May-2026", true);
+    setAppVersionGate({ minVersion: aboveRunning, exempt: false });
+    const event = buildAssignEvent({ xrayImageId: "A1", assignedTo: "alice", eventBy: "admin" });
+    await expect(appendDistributionEventSegment(dir, [event])).rejects.toThrow(OutdatedAppError);
   });
 });

@@ -61,6 +61,8 @@ export type AssigneeReadResult = {
   liveOffsets: Record<string, number>;
   liveSegmentNames: string[];
   unreadableNames: string[];
+  /** Listed segments (live + archive) this read could not open — see `SegmentEventsDelta.unopenedNames`. */
+  unopenedNames: string[];
   rebuilt: boolean;
   archiveOffsets: Record<string, number>;
 };
@@ -121,9 +123,9 @@ export async function readAllAssigneeEvents(
   month: string,
   assignee: string,
   options: { strict?: boolean; tolerateConfirmedDead?: boolean } = {}
-): Promise<{ events: AnswerEvent[]; liveOffsets: Record<string, number>; liveSegmentNames: string[]; archiveOffsets: Record<string, number>; unreadableNames: string[] }> {
+): Promise<{ events: AnswerEvent[]; liveOffsets: Record<string, number>; liveSegmentNames: string[]; archiveOffsets: Record<string, number>; unreadableNames: string[]; unopenedNames: string[] }> {
   const assigneeDir = await openAssigneeDir(root, month, assignee);
-  if (!assigneeDir) return { events: [], liveOffsets: {}, liveSegmentNames: [], archiveOffsets: {}, unreadableNames: [] };
+  if (!assigneeDir) return { events: [], liveOffsets: {}, liveSegmentNames: [], archiveOffsets: {}, unreadableNames: [], unopenedNames: [] };
   const eventsDir = await getAnswerEventsDir(root, month, false);
   const [archive, live] = await Promise.all([
     readAnswerEventDelta(assigneeDir, {}, assigneeArchiveConfig(), options),
@@ -135,6 +137,7 @@ export async function readAllAssigneeEvents(
     liveSegmentNames: live.segmentNames,
     archiveOffsets: onlyListed(archive.offsets, archive.segmentNames),
     unreadableNames: [...archive.unreadableNames, ...live.unreadableNames],
+    unopenedNames: [...archive.unopenedNames, ...live.unopenedNames],
   };
 }
 
@@ -154,7 +157,7 @@ export async function rebuildAssigneeState(
     : foldFn(all.events, { legacySeed, username: assignee, monthFolderName: month });
   return {
     result, snapshot: null, snapshotStat, legacySeed, deltaEvents: all.events,
-    liveOffsets: all.liveOffsets, liveSegmentNames: all.liveSegmentNames, unreadableNames: all.unreadableNames,
+    liveOffsets: all.liveOffsets, liveSegmentNames: all.liveSegmentNames, unreadableNames: all.unreadableNames, unopenedNames: all.unopenedNames,
     rebuilt: true, archiveOffsets: all.archiveOffsets,
   };
 }
@@ -187,7 +190,7 @@ export async function readAssigneeState(
     const legacySeed = await options.loadLegacySeed();
     return {
       result: passthrough(legacySeed, assignee, month), snapshot: null, snapshotStat: null, legacySeed,
-      deltaEvents: [], liveOffsets: {}, liveSegmentNames: [], unreadableNames: [], rebuilt: false, archiveOffsets: {},
+      deltaEvents: [], liveOffsets: {}, liveSegmentNames: [], unreadableNames: [], unopenedNames: [], rebuilt: false, archiveOffsets: {},
     };
   }
   const eventsDir = await getAnswerEventsDir(root, month, false);
@@ -208,7 +211,7 @@ export async function readAssigneeState(
     const common = {
       snapshot, snapshotStat: statAfter, legacySeed, deltaEvents,
       liveOffsets: onlyListed(delta.offsets, delta.segmentNames), liveSegmentNames: delta.segmentNames,
-      unreadableNames: delta.unreadableNames, archiveOffsets: {},
+      unreadableNames: delta.unreadableNames, unopenedNames: delta.unopenedNames, archiveOffsets: {},
     };
     if (!snapshot && deltaEvents.length === 0) return { ...common, result: passthrough(legacySeed, assignee, month), rebuilt: false };
     const folded = foldSnapshotPlusDelta(snapshot, deltaEvents, { legacySeed, username: assignee, monthFolderName: month, foldFn: options.foldFn });

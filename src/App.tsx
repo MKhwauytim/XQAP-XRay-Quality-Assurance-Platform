@@ -30,6 +30,7 @@ import { BAK_RECOVERY_HEALED_EVENT } from "./data/storage/bakRecoveryReport";
 import { SIDEBAR_TABS } from "./components/Sidebar/Tabs/tabRegistry";
 import { FeedbackWidget } from "./components/FeedbackWidget/FeedbackWidget";
 import { NotificationBanner } from "./components/NotificationBanner/NotificationBanner";
+import { OutdatedAppBanner } from "./components/OutdatedAppBanner/OutdatedAppBanner";
 import { RestoreWarningBanner } from "./components/RestoreWarningBanner/RestoreWarningBanner";
 import {
   createDailyAdminBackupIfDue,
@@ -399,6 +400,8 @@ export function AppContent({ session }: AppContentProps) {
       {/* An interrupted restore leaves 5-system/restore.inprogress.json behind.
           Nothing used to read it, so a half-restored workspace was
           indistinguishable from a healthy one — this banner is that read side. */}
+      {/* A copy older than the workspace minimum cannot save; see appVersionGate.ts. */}
+      <OutdatedAppBanner />
       <RestoreWarningBanner directoryHandle={directoryHandle} />
       <NotificationBanner
         session={session}

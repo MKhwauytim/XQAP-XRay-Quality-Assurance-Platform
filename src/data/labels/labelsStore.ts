@@ -82,6 +82,25 @@ export const DEFAULT_LABELS = {
   settings_sync_no_workspace:    "لا توجد مساحة عمل متصلة لحفظ هذا الإعداد.",
   settings_sync_no_permission:   "لا تملك صلاحية تعديل فترة المزامنة.",
   settings_sync_manual_note:     "لا يؤثر هذا الإعداد على زر التحديث اليدوي — يظل يعمل فوراً عند الضغط عليه.",
+  settings_min_version_title:      "الحد الأدنى لنسخة التطبيق",
+  settings_min_version_note:       "أي نسخة من التطبيق أقدم من الحد الأدنى تستطيع عرض البيانات فقط، ولا تحفظ أي تغيير في مساحة العمل. يُحفظ الإعداد في مساحة العمل فينطبق على كل الأجهزة.",
+  settings_min_version_current:    "الحد الأدنى الحالي: {version}",
+  settings_min_version_none:       "لا يوجد حد أدنى",
+  settings_min_version_running:    "النسخة المفتوحة الآن: {version}",
+  settings_min_version_set:        "اعتماد النسخة الحالية حدًّا أدنى",
+  settings_min_version_clear:      "إلغاء الحد الأدنى",
+  settings_min_version_confirm_set_title:   "اعتماد حد أدنى لنسخة التطبيق",
+  settings_min_version_confirm_set:         "سيُمنع كل جهاز يفتح نسخة أقدم من v{version} من حفظ أي تغيير حتى يفتح ملف التطبيق المحدَّث. هل تريد المتابعة؟",
+  settings_min_version_confirm_clear_title: "إلغاء الحد الأدنى لنسخة التطبيق",
+  settings_min_version_confirm_clear:       "ستتمكن كل النسخ، بما فيها القديمة، من الحفظ في مساحة العمل مرة أخرى. هل تريد المتابعة؟",
+  settings_min_version_saved:      "تم حفظ الحد الأدنى — يُطبَّق على بقية الأجهزة خلال دورة مزامنة واحدة.",
+  settings_min_version_cleared:    "تم إلغاء الحد الأدنى لنسخة التطبيق.",
+  settings_min_version_save_failed: "تعذّر حفظ الحد الأدنى لنسخة التطبيق في مساحة العمل.",
+  settings_min_version_no_workspace: "لا توجد مساحة عمل متصلة لحفظ هذا الإعداد.",
+  settings_min_version_no_permission: "لا تملك صلاحية تعديل الحد الأدنى لنسخة التطبيق.",
+  settings_min_version_too_high:   "لا يمكن اعتماد حد أدنى أعلى من النسخة المفتوحة الآن.",
+  settings_min_version_invalid:    "رقم النسخة غير صالح.",
+  settings_min_version_conflict:   "تعارض في الكتابة: تعذّر حفظ الحد الأدنى لنسخة التطبيق بعد عدة محاولات.",
 
   // ── مقياس الواجهة (uiScaleStore.ts) ───────────────────────────────────────
   // A display preference, stored per BROWSER in localStorage — deliberately not
@@ -121,6 +140,7 @@ export const DEFAULT_LABELS = {
   // "read-only-mode") — distinct from msg_export_not_permitted, which covers
   // an actual missing-permission rejection.
   msg_export_read_only_demo: "وضع العرض التجريبي للقراءة فقط — لا يمكن تصدير التقارير من هذه الجلسة.",
+  msg_export_outdated_app:   "حدّث التطبيق: هذه النسخة أقدم من الحد الأدنى المعتمد، فلا يمكن التصدير منها.",
   dt_autofit_title:          "ملاءمة عرض الأعمدة المرئية حسب المحتوى",
   dt_autofit_button:         "ملاءمة الأعمدة",
   dt_resize_handle_title:    "اسحب لتغيير العرض، أو انقر مرتين للملاءمة التلقائية",
@@ -558,6 +578,35 @@ export const DEFAULT_LABELS = {
 
   // Referral approval idempotency (Tier-1 Item C)
   msg_request_already_reviewed: "تمت مراجعة هذا الطلب مسبقاً — تم تحديث القائمة.",
+  answer_relink_title: "ربط الإجابات بحالاتها",
+  answer_relink_hint: "يبحث عن حالات أجاب عليها موظف ثم نُقلت إلى غيره (إحالة معتمدة أو إعادة إسناد)، فظهرت «غير مفحوصة» رغم أن الإجابة محفوظة. الإصلاح يعيد كل حالة إلى من أجاب عليها دون نسخ أو تعديل أي إجابة. الحالات غير المحسومة تُعرض فقط ولا تُمس.",
+  answer_relink_none: "لا توجد إجابات منفصلة عن حالاتها في هذا الشهر.",
+  answer_relink_col_case: "الحالة",
+  answer_relink_col_answered_by: "أجاب عليها",
+  answer_relink_col_holder: "مسندة الآن إلى",
+  answer_relink_col_action: "الإجراء",
+  answer_relink_action_return: "تُعاد إلى {to}",
+  answer_relink_apply_btn: "ربط {count} حالة",
+  answer_relink_confirm_title: "ربط الإجابات بحالاتها",
+  answer_relink_confirm_body: "ستُعاد {count} حالة إلى الموظف الذي أجاب عليها، وتُحذف من قائمة من أُسندت إليه بعد ذلك. لن تُنسخ أو تُعدَّل أي إجابة. هل تريد المتابعة؟",
+  answer_relink_done: "تم ربط {count} حالة بإجاباتها.",
+  answer_relink_failed: "تعذر ربط الإجابات: {error}",
+  answer_relink_skip_assignee_answered: "لم تُمس — أجاب عليها الموظف الحالي أيضًا",
+  answer_relink_skip_assignee_draft: "لم تُمس — لدى الموظف الحالي مسودة لها",
+  answer_relink_skip_multiple: "لم تُمس — أجاب عليها أكثر من موظف",
+  answer_relink_skip_replaced: "لم تُمس — استُبدلت الحالة بعد الإجابة عليها",
+  answer_relink_skip_completed: "لم تُمس — الحالة مغلقة",
+  answer_relink_skip_unverifiable: "لم تُمس — تعذّرت قراءة إجابات الموظف الحالي",
+  answer_relink_no_sample: "لا توجد عينة لهذا الشهر.",
+  answer_relink_event_note: "إرجاع حالة مُجاب عليها إلى من أجاب عليها (من {from} إلى {to}) — إصلاح ربط الإجابات",
+  msg_approval_denied: "لا تملك صلاحية {action}.",
+  msg_approval_denied_page: "صلاحية صفحة «إدارة مساحة العمل» لدورك ليست «تعديل» — يغيّرها مسؤول النظام من «إدارة المستخدمين ← صلاحيات الصفحات».",
+  msg_approval_denied_feature: "هذه الميزة غير مفعّلة لدورك — يفعّلها مسؤول النظام من «إدارة المستخدمين ← صلاحيات الميزات».",
+  msg_approval_denied_read_only: "مساحة العمل مفتوحة للقراءة فقط.",
+  msg_approval_denied_workspace: "مجلد مساحة العمل غير متاح الآن — أعد اختياره ثم حاول مجددًا.",
+  msg_reassign_answered_case: "لا يمكن إعادة تعيين هذه الحالة — أجاب عليها الموظف المسندة إليه. أعد فتح الإجابة أولاً إن كان يجب نقلها.",
+  msg_referral_already_answered: "تعذر الاعتماد — أجاب الموظف الطالب على هذه الحالات بعد تقديم الطلب: {ids}. ارفض الطلب حتى تبقى الإجابة مرتبطة بالحالة، أو أعد فتح الإجابة أولاً إن كان يجب تحويلها.",
+  msg_referral_answers_unverifiable: "تعذر الاعتماد — لم يتمكن النظام من قراءة إجابات الموظف الطالب للتأكد من أن الحالات غير مُجاب عليها. حدّث الصفحة وأعد المحاولة.",
   msg_referral_stale_ownership: "تعذر الاعتماد — بعض العينات لم تعد معيّنة للموظف الطالب: {ids}. حدّث الصفحة وراجع الطلب.",
   msg_referral_decision_retry:  "تم نقل العينات لكن تعذر حفظ قرار الاعتماد: {detail} — يمكن الضغط على اعتماد مرة أخرى لإكمال التسجيل دون تكرار النقل، لكن إذا تكرر هذا الخطأ فتواصل مع مسؤول النظام فالمشكلة ليست عابرة.",
   msg_referral_deny_decision_retry: "تعذر حفظ قرار الرفض: {detail} — أعد المحاولة، وإذا تكرر الخطأ فتواصل مع مسؤول النظام.",
@@ -990,6 +1039,11 @@ export const DEFAULT_LABELS = {
   app_unknown_error:         "خطأ غير معروف",
   app_restore_interrupted_warning:
     "تحذير: يبدو أن عملية استعادة نسخة احتياطية بدأها \"{startedBy}\" بتاريخ {startedAt} لم تكتمل. قد تكون بيانات مساحة العمل غير متطابقة — يُرجى إعادة تنفيذ الاستعادة من نفس النسخة الاحتياطية قبل متابعة العمل.",
+  // Placeholders: {running} = this copy's version, {min} = the workspace minimum.
+  app_outdated_banner:
+    "نسخة التطبيق المفتوحة (v{running}) أقدم من الحد الأدنى المعتمد (v{min}). أغلق هذه النسخة وافتح ملف التطبيق المشترك المحدَّث؛ لن تُحفظ أي تغييرات من هذه النسخة.",
+  app_outdated_banner_exempt:
+    "بصفتك مديرًا ما زال بإمكانك الحفظ وتعديل الحد الأدنى من الإعدادات.",
   app_workspace_aria:        "مساحة العمل",
   app_no_tabs_title:         "لا توجد تبويبات متاحة",
   app_no_tabs_desc_prefix:   "لا توجد صفحات مفعلة لهذا الدور حالياً:",
@@ -1235,6 +1289,7 @@ export const DEFAULT_LABELS = {
   um_action_type_backup_settings_changed:    "تغيير إعدادات النسخ الاحتياطي",
   um_action_type_label_override_changed:     "تعديل تسميات الواجهة",
   um_action_type_sync_interval_changed:      "تغيير فترة المزامنة",
+  um_action_type_min_app_version_changed:    "تغيير الحد الأدنى لنسخة التطبيق",
   um_action_type_admin_account_changed:      "تعديل حساب المدير",
   um_action_type_report_generated:           "توليد تقرير أو تصدير",
   um_action_type_file_auto_healed:           "إصلاح ملف تالف تلقائيًا",
@@ -1995,6 +2050,7 @@ export const DEFAULT_LABELS = {
   err_io_037_history_path_budget:          "تعذّر حفظ نسخة السجل السابقة لهذا الإجراء لأن مسار مجلد مساحة العمل طويل جدًا. الإجراء نفسه تم حفظه بنجاح؛ لم يُحفظ سوى سجل التغيير. لتفعيل السجل، انقل مجلد مساحة العمل إلى مسار أقصر (أقرب إلى جذر المجلد المشترك).",
   err_io_038_rotation_target_unconfirmed:  "تعذّر العثور على ملف بديل يمكن الوثوق به لحفظ هذه البيانات بعد عدة محاولات، لأن المجلد المشترك لم يُظهر بثبات ما إذا كانت الملفات المرشّحة فارغة أم لا. لم يُحذف أو يُستبدل أي ملف موجود بسبب هذا الخطأ — لم يُحفظ العنصر الجديد بعد. أعد المحاولة بعد قليل.",
   err_io_039_safe_browsing_check_failed:  "تعذّر إتمام الحفظ لأن الفحص الأمني للمتصفح لم ينجح (غالبًا بسبب ضعف الاتصال بالشبكة مؤقتًا). لم يُغيَّر الملف ولم تُفقد أي بيانات — أعد المحاولة بعد قليل.",
+  err_io_040_app_outdated:                 "لا يمكن الحفظ: هذه النسخة من التطبيق أقدم من الحد الأدنى المعتمد لمساحة العمل. حدّث التطبيق بإغلاق هذه النسخة وفتح ملف التطبيق المشترك المحدَّث، ثم أعد المحاولة.",
 
   err_auth_006_rehash_failed:          "تعذر تحديث تشفير كلمة المرور، وتم الإبقاء على التشفير السابق.",
   err_auth_007_rehash_persist_failed:  "تعذر حفظ تشفير كلمة المرور المحدّث في مساحة العمل.",
@@ -2284,6 +2340,9 @@ export const DEFAULT_LABELS = {
   ew_row_select_blocked_aria:  "لا يمكن إسناد {id} — مكتملة أو مستبدلة",
   /** Retry action on the queue's load-failure state. */
   ew_load_retry_btn:           "إعادة المحاولة",
+  answer_save_unverified_queued: "كُتبت الإجابة لكن تعذّر التأكد من وصولها إلى المجلد المشترك. حُفظت في هذا المتصفح وستُعاد المحاولة تلقائيًا.",
+  ew_unsent_tile_label:        "لم تُرسل بعد",
+  ew_unsent_tile_title:        "إجابات محفوظة في هذا المتصفح ولم تصل بعد إلى المجلد المشترك، فلا يراها المشرف ولا تُحسب مكتملة حتى تُرسل.",
   ew_answers_partial_load:     "تعذر قراءة إجابات: {users}. عُرضت بقية البيانات، وقد تظهر عينات هؤلاء الموظفين دون إجاباتها. أبلغ مسؤول النظام.",
 
   // ── Ad-hoc import — historical (already-answered) study back-fill ──────────

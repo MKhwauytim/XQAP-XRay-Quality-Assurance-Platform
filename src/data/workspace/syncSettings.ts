@@ -1,5 +1,6 @@
 /**
- * Workspace-wide sync settings — currently just the automatic sync cadence.
+ * Workspace-wide settings: the automatic sync cadence and the minimum app
+ * version allowed to write (see `../storage/appVersionGate.ts`).
  *
  * WHY A WORKSPACE FILE AND NOT localStorage (owner decision, 2026-08-13): the
  * admin sets the cadence once and every employee on every machine that opens
@@ -42,10 +43,17 @@
  * finite number at all) rather than rejected: a malformed settings file must
  * never stop the app from syncing.
  */
+import { getLabels } from "../labels/labelsStore";
+import {
+  compareVersions,
+  isValidAppVersion,
+  RUNNING_APP_VERSION,
+} from "../storage/appVersionGate";
 import { casLoop } from "../storage/casLoop";
 import { logError } from "../storage/errorLogger";
 import { isEnvelope, unwrap } from "../storage/jsonEnvelope";
 import { safeReadJson, safeWriteJson } from "../storage/safeWrite";
+import { isNotFoundError } from "../storage/transientFileErrors";
 import { withResourceLock } from "../storage/webLocks";
 import { withWorkspaceWriteAccess } from "../storage/workspaceWriteAccess";
 import { getSystemRoot } from "./workspacePaths";
@@ -66,6 +74,12 @@ export type WorkspaceSettingsFile = {
   updatedBy?: string;
   /** Milliseconds between automatic sync runs. */
   syncIntervalMs?: number;
+  /**
+   * Oldest app version allowed to WRITE to this workspace (`appVersionGate.ts`).
+   * Additive and optional, so no migration: an older client's save spreads
+   * `...existing` and keeps it.
+   */
+  minAppVersion?: string;
 };
 
 export type SyncSettingsWriteResult = { ok: true } | { ok: false; error: string };
@@ -127,6 +141,49 @@ export type ReadSyncIntervalOptions = {
 };
 
 /**
+ * Outcome of one settings read. `absent` (no file, no `5-system/`) and
+ * `unreadable` (the file is there but could not be read or parsed) are kept
+ * apart because the minimum-version gate must treat them differently from a
+ * successful read: a share hiccup may never lock a client out or let one in.
+ */
+export type WorkspaceSettingsRead =
+  | { status: "ok"; file: WorkspaceSettingsFile }
+  | { status: "absent" }
+  | { status: "unreadable" };
+
+const ABSENT: WorkspaceSettingsRead = { status: "absent" };
+const UNREADABLE: WorkspaceSettingsRead = { status: "unreadable" };
+
+function absentOrUnreadable(error: unknown): WorkspaceSettingsRead {
+  return isNotFoundError(error) ? ABSENT : UNREADABLE;
+}
+
+function parseSettingsText(text: string): WorkspaceSettingsFile | null {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    const value = isEnvelope(parsed)
+      ? unwrap<WorkspaceSettingsFile>(parsed)
+      : (parsed as WorkspaceSettingsFile);
+    return value && typeof value === "object" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The full `safeReadJson` recovery path — the one case a `.bak` can rescue. */
+async function recoverSettingsFile(dir: DirectoryHandleLike): Promise<WorkspaceSettingsRead> {
+  try {
+    const result = await safeReadJson<WorkspaceSettingsFile>(dir, WORKSPACE_SETTINGS_FILE);
+    if (result.ok && result.value && typeof result.value === "object") {
+      return { status: "ok", file: result.value };
+    }
+  } catch {
+    // Falls through: present but unrecoverable.
+  }
+  return UNREADABLE;
+}
+
+/**
  * Single-open read of the settings file (perf, ~2026-08-13).
  *
  * `safeReadJson` probes `{file}`, `{file}.bak` and `{file}.tmp` on a miss — three
@@ -136,37 +193,45 @@ export type ReadSyncIntervalOptions = {
  * that the first `NotFoundError` already gave. This opens the live file once and
  * only falls back to the full `safeReadJson` recovery path when the live file
  * EXISTS but does not parse — i.e. exactly when a `.bak` could still help.
+ * Never throws.
  */
-async function readSettingsFileFast(
-  directoryHandle: DirectoryHandleLike,
-  systemDir: DirectoryHandleLike | null | undefined
-): Promise<WorkspaceSettingsFile> {
+export async function readWorkspaceSettings(
+  directoryHandle: DirectoryHandleLike | null,
+  options?: ReadSyncIntervalOptions
+): Promise<WorkspaceSettingsRead> {
+  if (!directoryHandle) return ABSENT;
   let dir: DirectoryHandleLike;
   try {
-    dir = systemDir ?? (await getSystemRoot(directoryHandle, false));
-  } catch {
-    // No `5-system/` yet — a fresh workspace, not an error.
-    return {};
+    dir = options?.systemDir ?? (await getSystemRoot(directoryHandle, false));
+  } catch (error) {
+    return absentOrUnreadable(error);
   }
   let text: string;
   try {
     const handle = await dir.getFileHandle(WORKSPACE_SETTINGS_FILE, { create: false });
     text = await (await handle.getFile()).text();
-  } catch {
-    // Absent (the common case) or briefly unreadable: the default is correct.
-    return {};
+  } catch (error) {
+    return absentOrUnreadable(error);
   }
-  try {
-    const parsed: unknown = JSON.parse(text);
-    const value = isEnvelope(parsed)
-      ? unwrap<WorkspaceSettingsFile>(parsed)
-      : (parsed as WorkspaceSettingsFile);
-    if (value && typeof value === "object") return value;
-  } catch {
-    // Present but corrupt — this is the one case a `.bak` can rescue, so pay
-    // for the full recovery read here and nowhere else.
-  }
-  return readSettingsFile(directoryHandle);
+  const file = parseSettingsText(text);
+  return file ? { status: "ok", file } : recoverSettingsFile(dir);
+}
+
+/** The cadence a settings read implies: anything but a good read is the default. */
+export function syncIntervalFromSettings(read: WorkspaceSettingsRead): number {
+  // Clamp on READ-BACK too: the stored value may have been hand-edited on
+  // disk, or written by an older/newer build with different bounds.
+  return read.status === "ok"
+    ? clampSyncIntervalMs(read.file.syncIntervalMs)
+    : DEFAULT_SYNC_INTERVAL_MS;
+}
+
+/** The stored minimum app version, or null when none is set or it is unparsable. */
+export function minAppVersionFromSettings(file: WorkspaceSettingsFile): string | null {
+  const value = file.minAppVersion;
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return isValidAppVersion(trimmed) ? trimmed : null;
 }
 
 /**
@@ -178,33 +243,29 @@ export async function readSyncIntervalMs(
   directoryHandle: DirectoryHandleLike | null,
   options?: ReadSyncIntervalOptions
 ): Promise<number> {
-  if (!directoryHandle) return DEFAULT_SYNC_INTERVAL_MS;
-  try {
-    const file = await readSettingsFileFast(directoryHandle, options?.systemDir);
-    // Clamp on READ-BACK too: the stored value may have been hand-edited on
-    // disk, or written by an older/newer build with different bounds.
-    return clampSyncIntervalMs(file.syncIntervalMs);
-  } catch (error) {
-    logError("syncSettings:read", error);
-    return DEFAULT_SYNC_INTERVAL_MS;
-  }
+  return syncIntervalFromSettings(await readWorkspaceSettings(directoryHandle, options));
 }
 
+type SettingsUpdate = {
+  username: string;
+  /** Applied to the freshly re-read file on every casLoop attempt. */
+  apply: (existing: WorkspaceSettingsFile) => WorkspaceSettingsFile;
+  logContext: string;
+  conflictError: string;
+};
+
 /**
- * Persist a new cadence. Routed through `casLoop` (unlike
+ * Read-modify-write of the settings file. Routed through `casLoop` (unlike
  * `saveAutoBackupSettings`, which documents an exemption for its single-scalar
- * overwrite) because this file is explicitly designed to accumulate further
- * workspace-wide settings: the moment a second field lands, a blind whole-object
- * overwrite would drop a concurrent admin's change to the other field.
+ * overwrite) because this file holds several workspace-wide settings: a blind
+ * whole-object overwrite would drop a concurrent admin's change to another
+ * field. `apply` always starts from `...existing`, so fields this build does
+ * not know about survive too.
  */
-export async function saveSyncIntervalMs(
+async function updateSettingsFile(
   directoryHandle: DirectoryHandleLike,
-  intervalMs: number,
-  username: string
+  update: SettingsUpdate
 ): Promise<SyncSettingsWriteResult> {
-  // Clamp on WRITE as well as on read — an out-of-range value must never reach
-  // disk, whatever the caller believed it was sending.
-  const clamped = clampSyncIntervalMs(intervalMs);
   try {
     return await withWorkspaceWriteAccess(directoryHandle, async () => {
       // `:rmw` suffix keeps this read-modify-write lock distinct from
@@ -219,12 +280,11 @@ export async function saveSyncIntervalMs(
               const existing = await readSettingsFile(directoryHandle);
               const nextRevision = (existing.revision ?? 0) + 1;
               const updated: WorkspaceSettingsFile = {
-                ...existing,
+                ...update.apply(existing),
                 revision: nextRevision,
                 _writeToken: writeToken,
                 updatedAt: new Date().toISOString(),
-                updatedBy: username,
-                syncIntervalMs: clamped,
+                updatedBy: update.username,
               };
               await safeWriteJson(dir, WORKSPACE_SETTINGS_FILE, updated);
               const verify = await readSettingsFile(directoryHandle);
@@ -237,8 +297,7 @@ export async function saveSyncIntervalMs(
               context: "workspace:syncSettings",
               maxRetries: 6,
               baseDelayMs: 50,
-              conflictError:
-                "تعارض في الكتابة: تعذّر حفظ فترة المزامنة بعد عدة محاولات.",
+              conflictError: update.conflictError,
             }
           )
       );
@@ -248,10 +307,61 @@ export async function saveSyncIntervalMs(
       return { ok: true };
     });
   } catch (error) {
-    logError("syncSettings:write", error);
+    logError(update.logContext, error);
     return {
       ok: false,
       error: error instanceof Error ? error.message : "خطأ غير معروف.",
     };
   }
+}
+
+/** Persist a new cadence. */
+export async function saveSyncIntervalMs(
+  directoryHandle: DirectoryHandleLike,
+  intervalMs: number,
+  username: string
+): Promise<SyncSettingsWriteResult> {
+  // Clamp on WRITE as well as on read — an out-of-range value must never reach
+  // disk, whatever the caller believed it was sending.
+  const clamped = clampSyncIntervalMs(intervalMs);
+  return updateSettingsFile(directoryHandle, {
+    username,
+    apply: (existing) => ({ ...existing, syncIntervalMs: clamped }),
+    logContext: "syncSettings:write",
+    conflictError: "تعارض في الكتابة: تعذّر حفظ فترة المزامنة بعد عدة محاولات.",
+  });
+}
+
+function withoutMinAppVersion(file: WorkspaceSettingsFile): WorkspaceSettingsFile {
+  const copy = { ...file };
+  delete copy.minAppVersion;
+  return copy;
+}
+
+/**
+ * Set (or, with `null`, clear) the workspace's minimum app version. A value
+ * above the version this copy is running is refused: it would lock out every
+ * client, including the copy the admin is using to set it.
+ */
+export async function saveMinAppVersion(
+  directoryHandle: DirectoryHandleLike,
+  version: string | null,
+  username: string
+): Promise<SyncSettingsWriteResult> {
+  const labels = getLabels();
+  const trimmed = version?.trim() ?? null;
+  if (trimmed !== null) {
+    const comparison = compareVersions(trimmed, RUNNING_APP_VERSION);
+    if (comparison === null) return { ok: false, error: labels.settings_min_version_invalid };
+    if (comparison > 0) return { ok: false, error: labels.settings_min_version_too_high };
+  }
+  return updateSettingsFile(directoryHandle, {
+    username,
+    apply: (existing) =>
+      trimmed === null
+        ? withoutMinAppVersion(existing)
+        : { ...existing, minAppVersion: trimmed },
+    logContext: "syncSettings:writeMinAppVersion",
+    conflictError: labels.settings_min_version_conflict,
+  });
 }

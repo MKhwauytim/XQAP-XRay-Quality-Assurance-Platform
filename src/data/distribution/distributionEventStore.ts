@@ -2,6 +2,7 @@ import type { DirectoryHandleLike } from "../storage/fileSystemAccess";
 import { safeReadJson, safeWriteJson } from "../storage/safeWrite";
 import { readJsonDirectory } from "../storage/directoryScan";
 import { logCodedError } from "../storage/errorCodes";
+import { assertWritableMode } from "../storage/readOnlyMode";
 import {
   isNotFoundError,
   isNotReadableError,
@@ -397,6 +398,8 @@ export async function writeImmutableDistributionEvent(
   distributionDir: DirectoryHandleLike,
   event: DistributionEvent
 ): Promise<void> {
+  // safeWriteJson asserts this too, but only after the folder below was created.
+  assertWritableMode();
   const eventsDir = await distributionDir.getDirectoryHandle(DISTRIBUTION_EVENTS_DIR, { create: true });
   const fileName = eventFileName(event.eventId);
   const existing = await safeReadJson<DistributionEvent>(eventsDir, fileName);

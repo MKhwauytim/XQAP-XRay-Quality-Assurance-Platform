@@ -162,6 +162,8 @@ export type PersonalStats = {
    *  inspection (see isOnHoldEntry). Excluded from `submitted`. */
   onHold: number;
   notStarted: number;
+  /** Submitted in this browser but not yet on the shared folder — not counted in `submitted`. */
+  unsent: number;
   replaced: number;
   active: number;
   completionPct: number;
@@ -456,7 +458,7 @@ export function createSaveAnswerHandler(deps: {
    *  treating them as work at risk. */
   setDirtyEntryId: (id: string | null) => void;
   /** A1: remember this successful submit so a stale in-flight reload cannot downgrade it. */
-  recordLocalSubmission: (item: ItemAnswer) => void;
+  recordLocalSubmission: (item: ItemAnswer, savedLocallyOnly: boolean) => void;
   /** Marks (`true`) or clears (`false`) a row as submitted on this device but
    *  not yet on the share, so its badge reads «قيد الحفظ» instead of «مكتملة». */
   markUnsynced?: (key: string, unsynced: boolean) => void;
@@ -522,7 +524,7 @@ export function createSaveAnswerHandler(deps: {
               ? { assignee: forUser, templateId: activeTpl.templateId }
               : { templateId: activeTpl.templateId },
           });
-        recordLocalSubmission(item);
+        recordLocalSubmission(item, savedLocallyOnly);
         markUnsynced?.(`${xrayImageId}::${forUser}`, savedLocallyOnly);
         setAnswers((prev) => [
           ...prev.filter((a) => !(a.xrayImageId === xrayImageId && a.answeredBy === forUser)),
@@ -1200,8 +1202,8 @@ export default function XrayReferrals({ directoryHandle }: Props) {
     [panelEntry, username, answersMap, canSubmitAnswers, canAnswerOnBehalf]
   );
 
-  const personalStats = useMemo<PersonalStats>(() => computePersonalStats({ source: displayEntries, answersMap, template: activeTpl, templatesById }),
-    [displayEntries, answersMap, activeTpl, templatesById]);
+  const personalStats = useMemo<PersonalStats>(() => computePersonalStats({ source: displayEntries, answersMap, template: activeTpl, templatesById, unsyncedKeys }),
+    [displayEntries, answersMap, activeTpl, templatesById, unsyncedKeys]);
 
   // Bug (load-token): guards a slow load for a previously-selected month from
   // clobbering a later selection — including the truthy→"" empty transition.
@@ -1383,8 +1385,12 @@ export default function XrayReferrals({ directoryHandle }: Props) {
         const overlaid = overlayPendingAnswers(answerItems, pendingItems);
         // A pending item that won the overlay is still only on this device.
         const winners = new Set(overlaid);
-        setUnsyncedKeys(new Set(pendingItems.filter((p) => winners.has(p)).map((p) => `${p.xrayImageId}::${p.answeredBy}`)));
-        setAnswers(localSubmissions.settle(overlaid, loadGeneration));
+        const settled = localSubmissions.settle(overlaid, loadGeneration);
+        setUnsyncedKeys(new Set([
+          ...pendingItems.filter((p) => winners.has(p)).map((p) => `${p.xrayImageId}::${p.answeredBy}`),
+          ...settled.localOnlyKeys,
+        ]));
+        setAnswers(settled.answers);
         setLoadState("ready");
       };
 
@@ -1467,11 +1473,19 @@ export default function XrayReferrals({ directoryHandle }: Props) {
             ...(
               await Promise.all(
                 [...new Set(all.map((e) => e.assignedTo))].map((u) =>
-                  loadEmployeeAnswers(directoryHandle, selMonth, u).catch((err: unknown) => {
-                    logError("xrayReferrals:loadEmployeeAnswers", err, { action: u });
-                    unreadableAssignees.push(u);
-                    return null;
-                  })
+                  loadEmployeeAnswers(directoryHandle, selMonth, u).then(
+                    (file) => {
+                      // Listed on the share but not openable here: their rows would
+                      // read as "not inspected" when the answers may well exist.
+                      if (file.unreadableSegments?.length) unreadableAssignees.push(u);
+                      return file;
+                    },
+                    (err: unknown) => {
+                      logError("xrayReferrals:loadEmployeeAnswers", err, { action: u });
+                      unreadableAssignees.push(u);
+                      return null;
+                    }
+                  )
                 )
               )
             ).flatMap((f) => f?.items ?? []),

@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { checkAnsweredCases } from "../../../../data/answers/answeredCases";
 import type { DirectoryHandleLike } from "../../../../data/storage/fileSystemAccess";
 import { formatMonthFolderName } from "../../../../data/population/monthFolder";
 import { updateMonthStatus } from "../../../../data/population/populationStorage";
@@ -448,6 +449,16 @@ export function useDistributionActions(params: {
       }
       if (!fresh || fresh.status === "replaced") {
         await refuseChangedRow(monthFolderName, freshLog, getLabels().msg_row_state_changed_on_disk);
+        return;
+      }
+      // An answer its owner already submitted stays filed under them: moving the
+      // case would make that finished work read as not inspected everywhere.
+      const answered = await checkAnsweredCases(directoryHandle, monthFolderName, fresh.assignedTo, [xrayImageId]);
+      if (answered.kind !== "clear") {
+        setDistributionMessage({
+          type: "error",
+          text: answered.kind === "answered" ? getLabels().msg_reassign_answered_case : getLabels().msg_referral_answers_unverifiable,
+        });
         return;
       }
       // Built from the FRESH entry so the event's "from" side names the actual

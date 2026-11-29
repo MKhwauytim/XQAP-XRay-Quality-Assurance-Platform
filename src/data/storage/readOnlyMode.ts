@@ -5,6 +5,7 @@
 // assertWritableMode() (or the UI-level mutation capability helper) rather than
 // reporting success for a write that was intentionally blocked.
 
+import { isAppWriteBlocked, OutdatedAppError } from "./appVersionGate";
 import { tagError } from "./errorCodes";
 
 let readOnly = false;
@@ -29,6 +30,12 @@ export class ReadOnlyModeError extends Error {
   }
 }
 
+/**
+ * Also refuses every write from a copy older than the workspace's minimum app
+ * version (`appVersionGate.ts`). Kept separate from `readOnly`, which
+ * WorkspaceProvider resets on every mount and so cannot carry the gate.
+ */
 export function assertWritableMode(): void {
   if (readOnly) throw new ReadOnlyModeError();
+  if (isAppWriteBlocked()) throw new OutdatedAppError();
 }

@@ -29,6 +29,8 @@ import {
 import { formatMonthFolderName } from "../../../../data/population/monthFolder";
 import type { SampleMasterData } from "../../../../data/sampling/sampleTypes";
 import { useDistributionActions } from "./useDistributionActions";
+import { upsertItemAnswer } from "../../../../data/answers/answerStorage";
+import { DEFAULT_LABELS } from "../../../../data/labels/labelsStore";
 
 afterEach(() => cleanup());
 
@@ -230,6 +232,24 @@ describe("useDistributionActions fresh terminal-state gates", () => {
     const entry = (await foldFromDisk(dir)).entries.find((e) => e.xrayImageId === "A001");
     expect(entry?.status).toBe("completed");
     expect(entry?.assignedTo).toBe("jalgahamdi");
+  });
+
+  it("reassign of a row its owner already answered refuses, so the answer is not orphaned", async () => {
+    const dir = await setupWorkspace();
+    const saved = await upsertItemAnswer(dir, MONTH_FOLDER, "jalgahamdi", {
+      xrayImageId: "A001", templateId: "t", templateVersion: 1, answers: [{ fieldId: "f", value: "x" }],
+      lastSavedAt: "2026-05-02T00:00:00.000Z", submittedAt: "2026-05-02T00:00:00.000Z",
+      answeredBy: "jalgahamdi", status: "submitted",
+    });
+    expect(saved.ok).toBe(true);
+    const { result } = renderActions(dir);
+
+    await act(async () => {
+      await result.current.handleReassign("A001", "hihaloraini");
+    });
+
+    expect(result.current.distributionMessage).toEqual({ type: "error", text: DEFAULT_LABELS.msg_reassign_answered_case });
+    expect((await foldFromDisk(dir)).entries.find((e) => e.xrayImageId === "A001")?.assignedTo).toBe("jalgahamdi");
   });
 
   it("request-replacement on a genuinely pending row still works", async () => {

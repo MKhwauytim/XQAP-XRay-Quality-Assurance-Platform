@@ -32,6 +32,7 @@ import {
   type DataRefreshFamily,
 } from "../../../../../../data/workspace/dataRefreshSignal";
 import { isReferral, isReplacement, requestKind, type CardRequest } from "./requestKind";
+import { approvalDeniedMessage } from "./approvalDenial";
 import { exportedXrayImageId } from "../../../../../../data/adhocImport/caseOrigin";
 
 export type LoadState = "idle" | "loading" | "ready" | "error";
@@ -45,6 +46,10 @@ function approvalErrorMsg(result: Exclude<ApprovalResult, { ok: true }>): string
       return L.msg_request_already_reviewed;
     case "stale-ownership":
       return L.msg_referral_stale_ownership.replace("{ids}", result.staleIds.join("، "));
+    case "already-answered":
+      return L.msg_referral_already_answered.replace("{ids}", result.answeredIds.join("، "));
+    case "answers-unverifiable":
+      return L.msg_referral_answers_unverifiable;
     case "decision-failed":
       return L.msg_referral_decision_retry.replace("{detail}", result.error);
     case "dist-failed":
@@ -115,7 +120,7 @@ export function useApprovalData(directoryHandle: DirectoryHandleLike) {
   const username = session?.username ?? "";
   const role = session?.role ?? "employee";
 
-  const { canMutate } = usePermissions();
+  const { canMutate, getMutationCapability } = usePermissions();
   const userManagementState = readUserManagementState();
   const canApproveReferrals = canMutate("approve-referrals");
   const canApproveReplacements = canMutate("approve-replacements");
@@ -363,7 +368,7 @@ export function useApprovalData(directoryHandle: DirectoryHandleLike) {
   // per item (A3) — the reload itself is always silent so it never blanks
   // the list that's already on screen mid-bulk-run.
   async function approveReferral(request: ReferralRequest, notes: string, opts?: { reload?: boolean }): Promise<OpResult> {
-    if (!canApproveReferrals) return { ok: false, error: "لا تملك صلاحية اعتماد الإحالات، أو أن مساحة العمل للقراءة فقط." };
+    if (!canApproveReferrals) return { ok: false, error: approvalDeniedMessage("اعتماد الإحالات", getMutationCapability("approve-referrals")) };
     try {
       const result = await approveReferralDomain({
         directoryHandle,
@@ -391,7 +396,7 @@ export function useApprovalData(directoryHandle: DirectoryHandleLike) {
   }
 
   async function denyReferral(request: ReferralRequest, notes: string, opts?: { reload?: boolean }): Promise<OpResult> {
-    if (!canApproveReferrals) return { ok: false, error: "لا تملك صلاحية رفض الإحالات، أو أن مساحة العمل للقراءة فقط." };
+    if (!canApproveReferrals) return { ok: false, error: approvalDeniedMessage("رفض الإحالات", getMutationCapability("approve-referrals")) };
     try {
       const result = await denyReferralDomain({
         directoryHandle,
@@ -418,7 +423,7 @@ export function useApprovalData(directoryHandle: DirectoryHandleLike) {
   }
 
   async function approveReplacement(request: ReplacementRequest, notes: string, opts?: { reload?: boolean }): Promise<OpResult> {
-    if (!canApproveReplacements) return { ok: false, error: "لا تملك صلاحية اعتماد الاستبدالات، أو أن مساحة العمل للقراءة فقط." };
+    if (!canApproveReplacements) return { ok: false, error: approvalDeniedMessage("اعتماد الاستبدالات", getMutationCapability("approve-replacements")) };
     try {
       const result = await approveReplacementDomain({
         directoryHandle,
@@ -446,7 +451,7 @@ export function useApprovalData(directoryHandle: DirectoryHandleLike) {
   }
 
   async function denyReplacement(request: ReplacementRequest, notes: string, opts?: { reload?: boolean }): Promise<OpResult> {
-    if (!canApproveReplacements) return { ok: false, error: "لا تملك صلاحية رفض الاستبدالات، أو أن مساحة العمل للقراءة فقط." };
+    if (!canApproveReplacements) return { ok: false, error: approvalDeniedMessage("رفض الاستبدالات", getMutationCapability("approve-replacements")) };
     try {
       const result = await denyReplacementDomain({
         directoryHandle,
@@ -473,7 +478,7 @@ export function useApprovalData(directoryHandle: DirectoryHandleLike) {
   }
 
   async function approveReopen(request: ReopenRequest, notes: string, opts?: { reload?: boolean }): Promise<OpResult> {
-    if (!canApproveReopens) return { ok: false, error: "لا تملك صلاحية اعتماد إعادة الفتح، أو أن مساحة العمل للقراءة فقط." };
+    if (!canApproveReopens) return { ok: false, error: approvalDeniedMessage("اعتماد إعادة الفتح", getMutationCapability("ew.reopenAnswer")) };
     try {
       const result = await approveReopenDomain({
         directoryHandle,
@@ -502,7 +507,7 @@ export function useApprovalData(directoryHandle: DirectoryHandleLike) {
   }
 
   async function denyReopen(request: ReopenRequest, notes: string, opts?: { reload?: boolean }): Promise<OpResult> {
-    if (!canApproveReopens) return { ok: false, error: "لا تملك صلاحية رفض إعادة الفتح، أو أن مساحة العمل للقراءة فقط." };
+    if (!canApproveReopens) return { ok: false, error: approvalDeniedMessage("رفض إعادة الفتح", getMutationCapability("ew.reopenAnswer")) };
     try {
       const result = await denyReopenDomain({
         directoryHandle,

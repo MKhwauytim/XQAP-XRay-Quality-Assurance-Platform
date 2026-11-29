@@ -1,4 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+  getAppVersionGateState,
+  subscribeToAppVersionGate,
+} from "../data/storage/appVersionGate";
 import { isReadOnlyMode } from "../data/storage/readOnlyMode";
 import { useWorkspace } from "../data/workspace/useWorkspace";
 import { readSession } from "./authSession";
@@ -61,6 +65,9 @@ export function usePermissions(): UsePermissionsResult {
   useEffect(() => {
     return subscribeToUserManagementChanges(() => forceUpdate((n) => n + 1));
   }, []);
+  // Re-render when the minimum-version gate moves (a sync run read a new
+  // minimum), so `canMutate` stops offering writes the storage layer refuses.
+  const versionGate = useSyncExternalStore(subscribeToAppVersionGate, getAppVersionGateState);
 
   const session = readSession();
   if (!session) return GUEST_FALLBACK;
@@ -80,6 +87,7 @@ export function usePermissions(): UsePermissionsResult {
       isReadOnly: isReadOnlyMode(),
       workspaceReady:
         workspaceStatus === "ready" && directoryHandle !== null,
+      isAppOutdated: versionGate.outdated && !versionGate.exempt,
     });
 
   return {

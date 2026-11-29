@@ -50,6 +50,7 @@ import { UiScaleSection } from "./UiScaleSection";
 import { ErrorLogSection } from "./ErrorLogSection";
 import { StorageSection } from "./StorageSection";
 import { DecisionRepairSection } from "./DecisionRepairSection";
+import { AnswerRelinkSection } from "./AnswerRelinkSection";
 import { TemplateRepairSection } from "./TemplateRepairSection";
 import { PopulationRecoverySection } from "./PopulationRecoverySection";
 import { DeleteMonthSection } from "./DeleteMonthSection";
@@ -57,6 +58,7 @@ import { MergeMonthSection } from "./MergeMonthSection";
 import { ExcelRowsIntoMonthSection } from "./ExcelRowsIntoMonthSection";
 import { SplitMonthSection } from "./SplitMonthSection";
 import { AboutSection } from "./AboutSection";
+import { MinAppVersionSection } from "./MinAppVersionSection";
 import { usePermissions } from "../../../../auth/usePermissions";
 
 export const tabConfig: SidebarTabModule["tabConfig"] = {
@@ -617,12 +619,14 @@ function SettingsPage() {
       <ErrorLogSection />
       <StorageSection />
       <DecisionRepairSection />
+      <AnswerRelinkSection />
       <TemplateRepairSection />
       <PopulationRecoverySection />
       <MergeMonthSection />
       <ExcelRowsIntoMonthSection />
       <SplitMonthSection />
       <DeleteMonthSection />
+      <MinAppVersionSection />
       <AboutSection />
     </div>
   );

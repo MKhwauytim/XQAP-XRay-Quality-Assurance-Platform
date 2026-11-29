@@ -10,10 +10,14 @@ import {
   isSyncIntervalInRange,
   MAX_SYNC_INTERVAL_MS,
   MIN_SYNC_INTERVAL_MS,
+  minAppVersionFromSettings,
   readSyncIntervalMs,
+  readWorkspaceSettings,
+  saveMinAppVersion,
   saveSyncIntervalMs,
   WORKSPACE_SETTINGS_FILE,
 } from "./syncSettings";
+import { RUNNING_APP_VERSION } from "../storage/appVersionGate";
 import type { DirectoryHandleLike, FileHandleLike } from "../storage/fileSystemAccess";
 
 function makeRoot(name = "settings-root"): DirectoryHandleLike {
@@ -203,5 +207,118 @@ describe("syncSettings — writing", () => {
 
     // Client B re-reads the same folder and sees it.
     await expect(readSyncIntervalMs(sharedFolder)).resolves.toBe(300_000);
+  });
+});
+
+/** A `5-system/` stand-in whose settings file exists but cannot be read — a
+ *  share hiccup, not an absent file. */
+function unreadableSystemDir(): DirectoryHandleLike {
+  const failing = async (): Promise<never> => {
+    const error = new Error("share went away");
+    error.name = "NotReadableError";
+    throw error;
+  };
+  return { name: "5-system", getFileHandle: failing, getDirectoryHandle: failing } as unknown as DirectoryHandleLike;
+}
+
+async function readStoredSettings(root: DirectoryHandleLike): Promise<Record<string, unknown>> {
+  const dir = await getSystemRoot(root, false);
+  const file = await dir.getFileHandle(WORKSPACE_SETTINGS_FILE);
+  return JSON.parse(await (await file.getFile()).text()).data;
+}
+
+const aboveRunning = `${Number(RUNNING_APP_VERSION.split(".")[0]) + 1}.0.0`;
+
+describe("syncSettings — readWorkspaceSettings", () => {
+  it("reports absent for no workspace and for a fresh workspace", async () => {
+    await expect(readWorkspaceSettings(null)).resolves.toEqual({ status: "absent" });
+    await expect(readWorkspaceSettings(makeRoot())).resolves.toEqual({ status: "absent" });
+  });
+
+  it("reports ok with the stored file", async () => {
+    const root = makeRoot();
+    await seedStoredInterval(root, 120_000);
+    const read = await readWorkspaceSettings(root);
+    expect(read.status).toBe("ok");
+    expect(read.status === "ok" && read.file.syncIntervalMs).toBe(120_000);
+  });
+
+  it("reports unreadable — never absent — when the file cannot be read", async () => {
+    const root = makeRoot();
+    await seedStoredInterval(root, 120_000);
+    await expect(
+      readWorkspaceSettings(root, { systemDir: unreadableSystemDir() })
+    ).resolves.toEqual({ status: "unreadable" });
+  });
+
+  it("reports unreadable for a corrupt file with no usable backup", async () => {
+    const root = makeRoot();
+    await writeRawSettings(root, "{ this is not json");
+    await expect(readWorkspaceSettings(root)).resolves.toEqual({ status: "unreadable" });
+  });
+
+  it("keeps the interval read at the default when the file is unreadable", async () => {
+    await expect(
+      readSyncIntervalMs(makeRoot(), { systemDir: unreadableSystemDir() })
+    ).resolves.toBe(DEFAULT_SYNC_INTERVAL_MS);
+  });
+});
+
+describe("syncSettings — minAppVersionFromSettings", () => {
+  it.each([
+    [{ minAppVersion: "161.2.0" }, "161.2.0"],
+    [{ minAppVersion: " 161.2.0 " }, "161.2.0"],
+    [{}, null],
+    [{ minAppVersion: "" }, null],
+    [{ minAppVersion: "latest" }, null],
+    [{ minAppVersion: 161 }, null],
+  ])("%j -> %s", (file, expected) => {
+    expect(minAppVersionFromSettings(file as never)).toBe(expected);
+  });
+});
+
+describe("syncSettings — saveMinAppVersion", () => {
+  it("stores the running version and preserves the sync interval", async () => {
+    const root = makeRoot();
+    expect((await saveSyncIntervalMs(root, 90_000, "admin")).ok).toBe(true);
+    expect((await saveMinAppVersion(root, RUNNING_APP_VERSION, "admin")).ok).toBe(true);
+
+    const stored = await readStoredSettings(root);
+    expect(stored.minAppVersion).toBe(RUNNING_APP_VERSION);
+    expect(stored.syncIntervalMs).toBe(90_000);
+    expect(stored.updatedBy).toBe("admin");
+  });
+
+  it("refuses a minimum above the running version and writes nothing", async () => {
+    const root = makeRoot();
+    const result = await saveMinAppVersion(root, aboveRunning, "admin");
+    expect(result.ok).toBe(false);
+    await expect(readWorkspaceSettings(root)).resolves.toEqual({ status: "absent" });
+  });
+
+  it("refuses an unparsable minimum", async () => {
+    const result = await saveMinAppVersion(makeRoot(), "latest", "admin");
+    expect(result.ok).toBe(false);
+  });
+
+  it("clears the minimum with null, keeping the interval", async () => {
+    const root = makeRoot();
+    await saveSyncIntervalMs(root, 90_000, "admin");
+    await saveMinAppVersion(root, RUNNING_APP_VERSION, "admin");
+    expect((await saveMinAppVersion(root, null, "admin")).ok).toBe(true);
+
+    const stored = await readStoredSettings(root);
+    expect(stored).not.toHaveProperty("minAppVersion");
+    expect(stored.syncIntervalMs).toBe(90_000);
+  });
+
+  it("saveSyncIntervalMs preserves a stored minimum", async () => {
+    const root = makeRoot();
+    await saveMinAppVersion(root, RUNNING_APP_VERSION, "admin");
+    expect((await saveSyncIntervalMs(root, 120_000, "admin")).ok).toBe(true);
+
+    const stored = await readStoredSettings(root);
+    expect(stored.minAppVersion).toBe(RUNNING_APP_VERSION);
+    expect(stored.syncIntervalMs).toBe(120_000);
   });
 });

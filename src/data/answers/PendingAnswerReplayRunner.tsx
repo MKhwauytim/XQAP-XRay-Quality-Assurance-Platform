@@ -48,6 +48,7 @@ import { useEffect } from "react";
 
 import { useWorkspace } from "../workspace/useWorkspace";
 import { usePermissions } from "../../auth/usePermissions";
+import { isAppWriteBlocked } from "../storage/appVersionGate";
 import { isReadOnlyMode } from "../storage/readOnlyMode";
 import { logError } from "../storage/errorLogger";
 import { pruneAnswerDrafts } from "./answerDraftStore";
@@ -101,7 +102,9 @@ export function PendingAnswerReplayRunner({
       // via usePermissions' own subscription and so refreshes `canReplay`),
       // toggling it mid-interval would otherwise not be seen until whatever
       // NEXT happens to re-render this component. Re-check it directly here.
-      if (isReadOnlyMode()) return;
+      // Same for an outdated copy: its writes would be refused anyway, and the
+      // answers stay safe in IndexedDB until the updated app replays them.
+      if (isReadOnlyMode() || isAppWriteBlocked()) return;
       void replayPendingAnswers(directoryHandle, username)
         .then((summary) => reportStuckAnswers(username, summary))
         .catch((error: unknown) => {

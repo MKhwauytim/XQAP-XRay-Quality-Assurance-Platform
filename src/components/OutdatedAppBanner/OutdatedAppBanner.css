@@ -1,0 +1,25 @@
+/* Outdated-copy warning. In-flow like `.app-restore-warning`, so it never
+   covers the AdminToolbar; danger tokens because this copy cannot save. */
+.app-outdated-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--c-danger-border);
+  background: var(--c-danger-bg);
+  color: var(--c-danger);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.app-outdated-banner-icon {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.app-outdated-banner-text {
+  max-width: min(90ch, 100%);
+  overflow-wrap: break-word;
+}

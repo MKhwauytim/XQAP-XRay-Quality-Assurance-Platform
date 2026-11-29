@@ -361,6 +361,7 @@ function systemSpecs(): SimActionSpec[] {
     { actor: "amonem", action: "backup-settings-changed", noMonth: true, details: { frequency: "daily" } },
     { actor: "admin", action: "sync-interval-changed", noMonth: true, details: { seconds: 45 } },
     { actor: "admin", action: "sync-interval-changed", noMonth: true, details: { seconds: 90 } },
+    { actor: "admin", action: "min-app-version-changed", noMonth: true, details: { previousVersion: null, nextVersion: "161.2.0" } },
     { actor: "admin", action: "admin-account-changed", noMonth: true,
       details: { change: "allowUsernameLogin", sessionOnly: false } },
     { actor: "admin", action: "admin-account-changed", noMonth: true,
