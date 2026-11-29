@@ -21,10 +21,22 @@ export function computePersonalStats(input: {
   answersMap: Map<string, ItemAnswer>;
   template: TemplateSchema | null;
   templatesById?: ReadonlyMap<string, TemplateSchema>;
+  /**
+   * `${xrayImageId}::${assignee}` of answers still only in this browser's outbox.
+   * They count as `unsent`, never as completed: every other machine reads the
+   * share, and these figures must agree with what they see.
+   */
+  unsyncedKeys?: ReadonlySet<string>;
   /** The local day «المنجز اليوم» counts; defaults to now. */
   today?: Date;
 }): PersonalStats {
-  const { source, answersMap, template, templatesById } = input;
+  const { source, template, templatesById } = input;
+  const unsyncedKeys = input.unsyncedKeys ?? new Set<string>();
+  const isUnsent = (entry: DistributionEntry): boolean =>
+    entry.status !== "completed" && entry.status !== "replaced" && unsyncedKeys.has(`${entry.xrayImageId}::${entry.assignedTo}`);
+  const answersMap = unsyncedKeys.size === 0
+    ? input.answersMap
+    : new Map([...input.answersMap].filter(([key]) => !unsyncedKeys.has(key)));
   const todayRows: Pick<TrackingRow, "state" | "doneAt">[] = [];
   for (const entry of source) {
     const answer = answersMap.get(`${entry.xrayImageId}::${entry.assignedTo}`) ?? null;
@@ -40,12 +52,14 @@ export function computePersonalStats(input: {
   // strip's "مكتملة" figure from double-counting them.
   const submitted = source.filter((entry) => isStudyCompleted(entry, answersMap)).length - onHold;
   const replaced = source.filter((entry) => entry.status === "replaced").length;
-  const notStarted = Math.max(0, source.length - submitted - onHold - replaced);
+  const unsent = source.filter(isUnsent).length;
+  const notStarted = Math.max(0, source.length - submitted - onHold - replaced - unsent);
   return {
     assigned: source.length,
     submitted,
     onHold,
     notStarted,
+    unsent,
     replaced,
     active: Math.max(0, source.length - replaced),
     completionPct: pct(submitted, source.length),

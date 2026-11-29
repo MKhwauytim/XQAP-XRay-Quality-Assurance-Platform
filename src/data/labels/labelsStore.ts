@@ -2284,6 +2284,8 @@ export const DEFAULT_LABELS = {
   ew_row_select_blocked_aria:  "لا يمكن إسناد {id} — مكتملة أو مستبدلة",
   /** Retry action on the queue's load-failure state. */
   ew_load_retry_btn:           "إعادة المحاولة",
+  ew_unsent_tile_label:        "لم تُرسل بعد",
+  ew_unsent_tile_title:        "إجابات محفوظة في هذا المتصفح ولم تصل بعد إلى المجلد المشترك، فلا يراها المشرف ولا تُحسب مكتملة حتى تُرسل.",
   ew_answers_partial_load:     "تعذر قراءة إجابات: {users}. عُرضت بقية البيانات، وقد تظهر عينات هؤلاء الموظفين دون إجاباتها. أبلغ مسؤول النظام.",
 
   // ── Ad-hoc import — historical (already-answered) study back-fill ──────────

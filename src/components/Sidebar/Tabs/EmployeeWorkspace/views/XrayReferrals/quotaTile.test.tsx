@@ -13,6 +13,7 @@ const STATS: PersonalStats = {
   submitted: 10,
   onHold: 0,
   notStarted: 30,
+  unsent: 0,
   replaced: 0,
   active: 40,
   completionPct: 25,

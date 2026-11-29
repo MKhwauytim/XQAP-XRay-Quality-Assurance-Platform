@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ItemAnswer } from "../../../../../../data/answers/answerTypes";
 import {
   localSubmissionKey,
+  localOnlyKeysNewerThan,
   mergeLocalSubmissions,
   pruneLocalSubmissions,
   type LocalSubmission,
@@ -57,5 +58,23 @@ describe("pruneLocalSubmissions", () => {
     const map = local([[1, item("XR-1", "a")], [3, item("XR-2", "b")]]);
     pruneLocalSubmissions(map, 2);
     expect([...map.keys()]).toEqual([localSubmissionKey(item("XR-2", "b"))]);
+  });
+});
+
+describe("localOnlyKeysNewerThan", () => {
+  // A load that began before an outbox (local-only) submit and commits after it
+  // used to rebuild the "not yet sent" set from its own stale pending list while
+  // `settle` put the new submission back: the row went green with the answer
+  // still only in this browser.
+  it("names local-only submissions the load did not see, and nothing else", () => {
+    const queued = item("XR-1", "2026-09-28T10:00:05.000Z");
+    const landed = item("XR-2", "2026-09-28T10:00:06.000Z");
+    const seen = item("XR-3", "2026-09-28T10:00:07.000Z");
+    const submissions = new Map<string, LocalSubmission>([
+      [localSubmissionKey(queued), { generation: 2, item: queued, savedLocallyOnly: true }],
+      [localSubmissionKey(landed), { generation: 3, item: landed, savedLocallyOnly: false }],
+      [localSubmissionKey(seen), { generation: 1, item: seen, savedLocallyOnly: true }],
+    ]);
+    expect([...localOnlyKeysNewerThan(submissions, 1)]).toEqual([localSubmissionKey(queued)]);
   });
 });

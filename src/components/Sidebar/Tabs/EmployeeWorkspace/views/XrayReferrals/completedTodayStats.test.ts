@@ -33,3 +33,22 @@ describe("computePersonalStats.completedToday", () => {
     expect(stats.completedToday).toBe(2);
   });
 });
+
+describe("computePersonalStats with answers not yet on the share", () => {
+  // The owner's report: «مكتملة» on the employee's screen counted answers still
+  // only in their browser, so their figures disagreed with every other machine.
+  it("counts an unsent submission as unsent, never as completed or done today", () => {
+    const source = [entry("1", "assigned"), entry("2", "assigned"), entry("3", "assigned")];
+    const answersMap = new Map<string, ItemAnswer>([
+      ["1::emp", answer(at(14, 10), "نعم")],
+      ["2::emp", answer(at(14, 11), "نعم")],
+    ]);
+    const stats = computePersonalStats({
+      source, answersMap, template, unsyncedKeys: new Set(["2::emp"]), today: new Date(2026, 9, 14, 18),
+    });
+    expect(stats.submitted).toBe(1);
+    expect(stats.unsent).toBe(1);
+    expect(stats.notStarted).toBe(1);
+    expect(stats.completedToday).toBe(1);
+  });
+});
