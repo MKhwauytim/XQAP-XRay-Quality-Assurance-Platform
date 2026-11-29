@@ -14,6 +14,11 @@
  * 3. Ownership check (only for events still to emit): every missing id must remain
  *    assigned to the requesting employee in an active state — otherwise abort
  *    without auto-denying the request.
+ * 3b. Answered check: no id may already carry a submitted answer from the
+ *    requester. Moving or retiring it would leave the answer filed under the
+ *    requester while the case belongs to someone else (or no longer exists), so
+ *    finished work read as not inspected everywhere. The reviewer is told to
+ *    deny the request (or reopen the answer) instead.
  * 4. Missing events are appended in one appendDistributionEvents call. Each event
  *    is independently durable, so the post-append fold verifies the entire request
  *    before the decision is recorded. A decision-write failure remains retriable.
@@ -34,6 +39,7 @@ import { loadMonthPopulationFinal } from "../population/populationStorage";
 import { loadPopulationConfig } from "../population/populationConfig";
 import { loadSampleMaster } from "../sampling/sampleStorage";
 import { reopenSubmittedAnswer } from "../answers/reopenAnswer";
+import { loadEmployeeAnswers } from "../answers/answerStorage";
 import {
   effectiveDecision,
   loadAllSupervisorDecisions,
@@ -53,6 +59,8 @@ export type ApprovalResult =
   | { ok: true; alreadyApplied: boolean }
   | { ok: false; code: "already-reviewed" }
   | { ok: false; code: "stale-ownership"; staleIds: string[] }
+  | { ok: false; code: "already-answered"; answeredIds: string[] }
+  | { ok: false; code: "answers-unverifiable" }
   | { ok: false; code: "dist-failed"; error: string }
   | { ok: false; code: "decision-failed"; error: string }
   | { ok: false; code: "invalid-request"; error: string };
@@ -61,6 +69,33 @@ export type DenyResult =
   | { ok: true }
   | { ok: false; code: "already-reviewed" }
   | { ok: false; code: "decision-failed"; error: string };
+
+/**
+ * Step 3b: refuse when the requester already submitted an answer for any of
+ * `xrayImageIds`. An answers read that fails, or that could not open one of the
+ * requester's segments, cannot prove the cases are unanswered, so it refuses too
+ * (retriable) rather than risk orphaning an answer it could not see.
+ */
+async function refuseIfAnswered(
+  directoryHandle: DirectoryHandleLike,
+  monthFolderName: string,
+  requester: string,
+  xrayImageIds: readonly string[]
+): Promise<Extract<ApprovalResult, { ok: false }> | null> {
+  let file;
+  try {
+    file = await loadEmployeeAnswers(directoryHandle, monthFolderName, requester);
+  } catch {
+    return { ok: false, code: "answers-unverifiable" };
+  }
+  if (file.unreadableSegments?.length) return { ok: false, code: "answers-unverifiable" };
+  const wanted = new Set(xrayImageIds);
+  const answeredIds = file.items
+    .filter((item) => item.status === "submitted" && wanted.has(item.xrayImageId))
+    .map((item) => item.xrayImageId)
+    .sort();
+  return answeredIds.length > 0 ? { ok: false, code: "already-answered", answeredIds } : null;
+}
 
 export async function approveReferral(params: {
   directoryHandle: DirectoryHandleLike;
@@ -120,6 +155,10 @@ export async function approveReferral(params: {
     if (notOwned.length > 0) {
       return { ok: false, code: "stale-ownership", staleIds: notOwned };
     }
+
+    // 3b. Answered check (see module docblock).
+    const answered = await refuseIfAnswered(directoryHandle, monthFolderName, fresh.fromEmployee, missingIds);
+    if (answered) return answered;
 
     // 4. Append the missing batch; every event carries the request id.
     const events = missingIds.map((id) =>
@@ -303,6 +342,12 @@ export async function approveReplacement(params: {
     if (!deadEntry) {
       return { ok: false, code: "stale-ownership", staleIds: [fresh.originalXrayImageId] };
     }
+
+    // 3a. Answered check: retiring an answered original strands its answer.
+    const answered = await refuseIfAnswered(
+      directoryHandle, fresh.monthFolderName, fresh.employeeUsername, [fresh.originalXrayImageId]
+    );
+    if (answered) return answered;
 
     // 3b. Ownership check on the REPLACEMENT row. Requests are independent
     // records: two employees can each file one naming the same spare row, and

@@ -45,6 +45,10 @@ function approvalErrorMsg(result: Exclude<ApprovalResult, { ok: true }>): string
       return L.msg_request_already_reviewed;
     case "stale-ownership":
       return L.msg_referral_stale_ownership.replace("{ids}", result.staleIds.join("، "));
+    case "already-answered":
+      return L.msg_referral_already_answered.replace("{ids}", result.answeredIds.join("، "));
+    case "answers-unverifiable":
+      return L.msg_referral_answers_unverifiable;
     case "decision-failed":
       return L.msg_referral_decision_retry.replace("{detail}", result.error);
     case "dist-failed":
