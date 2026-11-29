@@ -5,6 +5,13 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v161.9",
+    "date": "2026-11-29",
+    "bucket": "feature",
+    "scope": "integrity",
+    "title": "«ربط الإجابات بحالاتها» returns a moved-after-answer case to whoever answered it; direct reassign refuses an answered case"
+  },
+  {
     "version": "v161.3",
     "date": "2026-11-26",
     "bucket": "fix",
@@ -66,12 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "fix",
     "scope": "port report",
     "title": "v160.17 overall cases per employee from the two levels, median-based workload tiers, study employee codes completed from the 2026 population"
-  },
-  {
-    "version": "v160.16",
-    "date": "2026-11-10",
-    "bucket": "fix",
-    "scope": "port report",
-    "title": "v160.16 static exporter also reads the month-split quarter sheets (Q3M7)"
   }
 ];
