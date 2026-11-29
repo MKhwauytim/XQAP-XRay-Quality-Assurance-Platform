@@ -5,11 +5,11 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
-    "version": "v161.9",
+    "version": "v162.0",
     "date": "2026-11-29",
     "bucket": "feature",
-    "scope": "integrity",
-    "title": "«ربط الإجابات بحالاتها» returns a moved-after-answer case to whoever answered it; direct reassign refuses an answered case"
+    "scope": "workspace",
+    "title": "admin-set minimum app version; an older copy may read but not write"
   },
   {
     "version": "v161.3",
