@@ -130,6 +130,13 @@ export type EmployeeAnswerFile = {
   /** Reopen-case requests submitted by this employee — sole owner, no shared-file conflicts. */
   reopenRequests?: ReopenRequest[];
   lastUpdatedAt?: string;
+  /**
+   * Read-time only, never written: answer segments that were listed on the
+   * share but could not be opened by this machine. When present, `items` may be
+   * missing answers the employee did submit — a view must say "could not read",
+   * never "not inspected".
+   */
+  unreadableSegments?: string[];
 };
 
 /**

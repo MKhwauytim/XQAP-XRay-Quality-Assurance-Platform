@@ -1467,11 +1467,19 @@ export default function XrayReferrals({ directoryHandle }: Props) {
             ...(
               await Promise.all(
                 [...new Set(all.map((e) => e.assignedTo))].map((u) =>
-                  loadEmployeeAnswers(directoryHandle, selMonth, u).catch((err: unknown) => {
-                    logError("xrayReferrals:loadEmployeeAnswers", err, { action: u });
-                    unreadableAssignees.push(u);
-                    return null;
-                  })
+                  loadEmployeeAnswers(directoryHandle, selMonth, u).then(
+                    (file) => {
+                      // Listed on the share but not openable here: their rows would
+                      // read as "not inspected" when the answers may well exist.
+                      if (file.unreadableSegments?.length) unreadableAssignees.push(u);
+                      return file;
+                    },
+                    (err: unknown) => {
+                      logError("xrayReferrals:loadEmployeeAnswers", err, { action: u });
+                      unreadableAssignees.push(u);
+                      return null;
+                    }
+                  )
                 )
               )
             ).flatMap((f) => f?.items ?? []),

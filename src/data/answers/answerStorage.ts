@@ -620,7 +620,7 @@ async function readArchiveV1Delta(
   monthFolderName: string,
   known: Record<string, number>,
   options?: { strict?: boolean; tolerateConfirmedDead?: boolean }
-): Promise<{ events: AnswerEvent[]; offsets: Record<string, number> } | null> {
+): Promise<{ events: AnswerEvent[]; offsets: Record<string, number>; unopenedNames: string[] } | null> {
   let eventsDir: DirectoryHandleLike;
   try {
     eventsDir = await getAnswerEventsDir(directoryHandle, monthFolderName, false);
@@ -643,6 +643,17 @@ export async function readAllAnswerEventsForMonth(
   monthFolderName: string,
   options?: { strict?: boolean; tolerateConfirmedDead?: boolean }
 ): Promise<AnswerEvent[]> {
+  return (await readMonthAnswerEvents(directoryHandle, monthFolderName, options)).events;
+}
+
+/** A v1 month's events plus the listed segments this read could not open. */
+type MonthAnswerEventsRead = { events: AnswerEvent[]; unopenedNames: string[] };
+
+async function readMonthAnswerEvents(
+  directoryHandle: DirectoryHandleLike,
+  monthFolderName: string,
+  options?: { strict?: boolean; tolerateConfirmedDead?: boolean }
+): Promise<MonthAnswerEventsRead> {
   // A READ never creates the month folder. It used to (`create: true`), so any
   // view still showing a month whose folders an admin had just deleted quietly
   // recreated an empty `2-samples/{month}/1-main/` on its next refresh. A
@@ -651,7 +662,7 @@ export async function readAllAnswerEventsForMonth(
   try {
     mainDir = await getSampleMainDir(directoryHandle, monthFolderName, false);
   } catch (error) {
-    if (isNotFoundError(error)) return [];
+    if (isNotFoundError(error)) return { events: [], unopenedNames: [] };
     throw error;
   }
   try {
@@ -703,7 +714,7 @@ export async function readAllAnswerEventsForMonth(
       sealedAtMs: sealedFresh ? cached.sealedAtMs : nowMs,
       listedSegmentNames: delta.segmentNames,
     });
-    return [...events.values()];
+    return { events: [...events.values()], unopenedNames: [...delta.unopenedNames, ...(archived?.unopenedNames ?? [])] };
   } catch (error) {
     throw tagAndLog(error, "answers:read-segments", "XQ-ANS-004");
   }
@@ -866,12 +877,17 @@ async function loadEmployeeItemStateV2(
   const items = read.snapshot || read.deltaEvents.length > 0
     ? withLegacyOnlyItems(read.result.file.items, read.legacySeed.items)
     : read.result.file.items;
-  return { items, seeded: read.result.seeded };
+  return { items, seeded: read.result.seeded, unreadableSegments: read.unopenedNames };
 }
 
 /* ───────────────────────── item-state read (segments + legacy) ──────────── */
 
-type EmployeeItemState = { items: ItemAnswer[]; seeded: boolean };
+/**
+ * `unreadableSegments`: listed segments this read could not open. In v2 they
+ * are the employee's own; in v1 the flat folder mixes everyone's segments, so
+ * any unopened one may hold this employee's answers and is reported for all.
+ */
+type EmployeeItemState = { items: ItemAnswer[]; seeded: boolean; unreadableSegments: string[] };
 
 /**
  * One employee's item state: fold their own slice of `answers.events/` (with
@@ -888,16 +904,16 @@ async function loadEmployeeItemState(
   directoryHandle: DirectoryHandleLike,
   monthFolderName: string,
   username: string,
-  allEvents?: readonly AnswerEvent[]
+  monthRead?: MonthAnswerEventsRead
 ): Promise<EmployeeItemState> {
-  if (!allEvents && (await getAnswerEventsLayout(directoryHandle, monthFolderName)) === "v2") {
+  if (!monthRead && (await getAnswerEventsLayout(directoryHandle, monthFolderName)) === "v2") {
     return loadEmployeeItemStateV2(directoryHandle, monthFolderName, username);
   }
-  const events = allEvents ?? (await readAllAnswerEventsForMonth(directoryHandle, monthFolderName));
+  const { events, unopenedNames } = monthRead ?? (await readMonthAnswerEvents(directoryHandle, monthFolderName));
   const ownEvents = eventsForEmployee(events, username);
   if (ownEvents.length === 0) {
     const legacy = await loadLegacyAnswersFile(directoryHandle, monthFolderName, username);
-    return { items: legacy?.items ?? [], seeded: false };
+    return { items: legacy?.items ?? [], seeded: false, unreadableSegments: unopenedNames };
   }
   const legacy = await loadLegacyAnswersFile(directoryHandle, monthFolderName, username);
   const legacySeed: AnswerLegacySeed = {
@@ -921,7 +937,12 @@ async function loadEmployeeItemState(
   const foldedIds = new Set(result.file.items.map((item) => item.xrayImageId));
   const legacyOnly = (legacy?.items ?? []).filter((item) => !foldedIds.has(item.xrayImageId));
   const items = legacyOnly.length > 0 ? [...result.file.items, ...legacyOnly] : result.file.items;
-  return { items, seeded: result.seeded };
+  return { items, seeded: result.seeded, unreadableSegments: unopenedNames };
+}
+
+/** Present only when non-empty, so a fully readable file keeps its exact old shape. */
+function unreadableField(state: EmployeeItemState): Pick<EmployeeAnswerFile, "unreadableSegments"> {
+  return state.unreadableSegments.length > 0 ? { unreadableSegments: [...state.unreadableSegments] } : {};
 }
 
 /* ─────────────────────── request queues (§7 — own file, unchanged mechanics) ─ */
@@ -1098,6 +1119,7 @@ export async function loadEmployeeAnswers(
     monthFolderName,
     revision: requests.revision ?? 0,
     items: itemState.items,
+    ...unreadableField(itemState),
     referralRequests: requests.referralRequests,
     replacementRequests: requests.replacementRequests,
     reopenRequests: requests.reopenRequests,
@@ -2286,25 +2308,26 @@ export async function loadAllEmployeeFiles(
     if ((await getAnswerEventsLayout(directoryHandle, monthFolderName)) === "v2") {
       return await loadAllEmployeeFilesV2(directoryHandle, monthFolderName, strict, options?.tolerateConfirmedDead ?? false);
     }
-    const [dirStems, allEvents] = await Promise.all([
+    const [dirStems, monthRead] = await Promise.all([
       listAnswerDirStems(directoryHandle, monthFolderName),
       strict
-        ? readAllAnswerEventsForMonth(directoryHandle, monthFolderName, {
+        ? readMonthAnswerEvents(directoryHandle, monthFolderName, {
             strict: true,
             tolerateConfirmedDead: options?.tolerateConfirmedDead ?? false,
           })
-        : readAllAnswerEventsForMonth(directoryHandle, monthFolderName).catch((error: unknown) => {
+        : readMonthAnswerEvents(directoryHandle, monthFolderName).catch((error: unknown): MonthAnswerEventsRead => {
             logError("answerStorage:loadAllEmployeeFiles:events", error);
-            return [] as AnswerEvent[];
+            // The whole events folder failed: every employee's answers are unknown, not absent.
+            return { events: [], unopenedNames: [ANSWER_EVENT_LOG.eventsDirName] };
           }),
     ]);
-    const usernames = new Set<string>([...dirStems, ...employeeUsernamesFromEvents(allEvents)]);
+    const usernames = new Set<string>([...dirStems, ...employeeUsernamesFromEvents(monthRead.events)]);
 
     const files: EmployeeAnswerFile[] = [];
     for (const username of usernames) {
       try {
         const [itemState, requests] = await Promise.all([
-          loadEmployeeItemState(directoryHandle, monthFolderName, username, allEvents),
+          loadEmployeeItemState(directoryHandle, monthFolderName, username, monthRead),
           loadEmployeeRequestsFile(directoryHandle, monthFolderName, username),
         ]);
         files.push({
@@ -2312,6 +2335,7 @@ export async function loadAllEmployeeFiles(
           monthFolderName,
           revision: requests.revision ?? 0,
           items: itemState.items,
+          ...unreadableField(itemState),
           referralRequests: requests.referralRequests,
           replacementRequests: requests.replacementRequests,
           reopenRequests: requests.reopenRequests,
@@ -2418,6 +2442,7 @@ async function loadAllEmployeeFilesV2(
         monthFolderName,
         revision: requests.revision ?? 0,
         items: itemState.items,
+        ...unreadableField(itemState),
         referralRequests: requests.referralRequests,
         replacementRequests: requests.replacementRequests,
         reopenRequests: requests.reopenRequests,

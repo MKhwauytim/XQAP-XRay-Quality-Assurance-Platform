@@ -1573,6 +1573,13 @@ export type SegmentEventsDelta<TEvent> = {
    * passed `tolerateConfirmedDead`; otherwise a strict read throws on them.
    */
   unreadableNames: string[];
+  /**
+   * Every listed segment this call did NOT read: confirmed-dead names plus names
+   * that failed to open within this call's retry budget. A lenient reader still
+   * returns the events it could read, but a display that turned these into "no
+   * answers" would show an employee's finished work as not done (2026-11-29).
+   */
+  unopenedNames: string[];
 };
 
 /**
@@ -1640,7 +1647,7 @@ export async function readEventSegmentDelta<TEvent>(
     // it makes a month's whole event history disappear from every fold that
     // reads through here.
     if (!isNotFoundError(error)) throw error;
-    return { events: [], offsets: { ...knownOffsets }, segmentNames: [], sealedConfirmedNames: new Set(), unreadableNames: [] };
+    return { events: [], offsets: { ...knownOffsets }, segmentNames: [], sealedConfirmedNames: new Set(), unreadableNames: [], unopenedNames: [] };
   }
 
   const { tailTextByName, sizeByName, matchedNames, sealedConfirmedNames, deadNames } = await readSegmentTails(eventsDir, {
@@ -1686,7 +1693,8 @@ export async function readEventSegmentDelta<TEvent>(
   const offsets: Record<string, number> = { ...knownOffsets };
   for (const [name, size] of sizeByName) offsets[name] = size;
 
-  return { events, offsets, segmentNames: matchedNames, sealedConfirmedNames, unreadableNames: [...deadNames] };
+  const unopenedNames = matchedNames.filter((name) => !sizeByName.has(name));
+  return { events, offsets, segmentNames: matchedNames, sealedConfirmedNames, unreadableNames: [...deadNames], unopenedNames };
 }
 
 /* ─────────────────────── event-set digest (fixed, not a parameter) ──────── */

@@ -237,6 +237,9 @@ export default function XrayInspectionResults({ directoryHandle, active = true, 
   const [allMonthsRequested, setAllMonthsRequested] = useState(false);
   const allMonths = allMonthsRequested && canSeeAll;
   const [failedMonths, setFailedMonths] = useState<string[]>([]);
+  // Employees whose answer segments are listed on the share but could not be
+  // opened from this machine: their rows may show "no result" for done work.
+  const [unreadableUsers, setUnreadableUsers] = useState<string[]>([]);
   // Page tabs: «المتابعة والمواعيد» is the landing tab for anyone who can see
   // the whole team; the results table is the second tab. A viewer limited to
   // their own rows has no team to track, so they only get the table.
@@ -486,6 +489,7 @@ export default function XrayInspectionResults({ directoryHandle, active = true, 
       );
 
       if (token !== loadTokenRef.current) return; // superseded by a newer month selection
+      setUnreadableUsers(answerFiles.filter((file) => file.unreadableSegments?.length).map((file) => file.username));
       setTemplate(activeTemplate);
       setTemplatesById(resolvedTemplates);
       setRows(entries.map(({ entry, movement }) => ({
@@ -972,6 +976,11 @@ export default function XrayInspectionResults({ directoryHandle, active = true, 
       {activeTab === "results" && loadState === "ready" && allMonths && failedMonths.length > 0 && (
         <p className="ew-msg-warn" role="status">
           {L.xray_results_all_months_failed.replace("{months}", failedMonths.map(formatMonthFolderShortLabel).join("، "))}
+        </p>
+      )}
+      {loadState === "ready" && !allMonths && unreadableUsers.length > 0 && (
+        <p className="ew-msg-warn" role="status">
+          {L.ew_answers_partial_load.replace("{users}", unreadableUsers.join("، "))}
         </p>
       )}
       {activeTab === "results" && loadState === "ready" && months.length > 0 && viewMode === "active" && rows.length === 0 && (
