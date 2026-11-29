@@ -54,6 +54,7 @@ const unsentCount = vi.hoisted(() => ({ value: 0 }));
 vi.mock("./usePendingAnswerCount", () => ({ usePendingAnswerCount: () => unsentCount.value }));
 
 import { PendingAnswerReplayRunner } from "./PendingAnswerReplayRunner";
+import { RUNNING_APP_VERSION, setAppVersionGate } from "../storage/appVersionGate";
 
 const PENDING_REPLAY_INTERVAL_MS = 30_000;
 
@@ -72,6 +73,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  setAppVersionGate({ minVersion: null, exempt: false });
 });
 
 describe("PendingAnswerReplayRunner", () => {
@@ -100,6 +102,18 @@ describe("PendingAnswerReplayRunner", () => {
     render(<PendingAnswerReplayRunner username="emp1" />);
     expect(replay).not.toHaveBeenCalled();
 
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PENDING_REPLAY_INTERVAL_MS);
+    });
+    expect(replay).not.toHaveBeenCalled();
+  });
+
+  it("does not replay from a copy older than the workspace minimum app version", async () => {
+    setAppVersionGate({
+      minVersion: `${Number(RUNNING_APP_VERSION.split(".")[0]) + 1}.0.0`,
+      exempt: false,
+    });
+    render(<PendingAnswerReplayRunner username="emp1" />);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(PENDING_REPLAY_INTERVAL_MS);
     });

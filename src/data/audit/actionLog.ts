@@ -181,6 +181,7 @@ export type WorkspaceActionType =
   | "backup-settings-changed"
   | "label-override-changed"
   | "sync-interval-changed"
+  | "min-app-version-changed"
   | "admin-account-changed"
   | "report-generated"
   | "file-auto-healed";
@@ -247,6 +248,7 @@ export const ALL_ACTION_TYPES: readonly WorkspaceActionType[] = [
   "backup-settings-changed",
   "label-override-changed",
   "sync-interval-changed",
+  "min-app-version-changed",
   "admin-account-changed",
   "report-generated",
   "file-auto-healed",

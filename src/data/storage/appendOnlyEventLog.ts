@@ -22,6 +22,7 @@ import { createSimpleHasher } from "./jsonEnvelope";
 import { listDirectoryEntries, readSegmentTails } from "./directoryScan";
 import { directoryResourceKey, withResourceLock } from "./webLocks";
 import { logError } from "./errorLogger";
+import { assertWritableMode } from "./readOnlyMode";
 import {
   classifyFileSystemError,
   logCodedError,
@@ -1207,6 +1208,9 @@ export async function appendEventSegment<TEvent>(
   options: AppendEventSegmentOptions = {}
 ): Promise<SegmentVerification> {
   if (events.length === 0) return "verified";
+  // Segments are written with raw createWritable, not safeWriteJson, so the
+  // shared guard has to be asserted here too — before the folder is created.
+  assertWritableMode();
   const { deadline } = options;
   const { consumerNamespace, eventsDirName, segmentSuffix, diagnostics } = config;
   const eventsDir = await parentDir.getDirectoryHandle(eventsDirName, { create: true });

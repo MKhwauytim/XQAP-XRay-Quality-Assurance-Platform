@@ -89,7 +89,14 @@ import {
   getAnswerEventsLayout,
   isAnswerAssigneeFolderName,
 } from "./workspacePaths";
-import { DEFAULT_SYNC_INTERVAL_MS, readSyncIntervalMs } from "./syncSettings";
+import {
+  DEFAULT_SYNC_INTERVAL_MS,
+  minAppVersionFromSettings,
+  readWorkspaceSettings,
+  syncIntervalFromSettings,
+  type WorkspaceSettingsRead,
+} from "./syncSettings";
+import { setAppVersionGate } from "../storage/appVersionGate";
 import type { DirectoryHandleLike } from "../storage/fileSystemAccess";
 import { invalidateMonthLockCache } from "../population/monthLock";
 import { requestDeadSegmentRecheck } from "../storage/deadSegmentRegistry";
@@ -306,17 +313,33 @@ function applySyncInterval(next: number): void {
 }
 
 /**
- * Read the stored cadence and publish it. Called by every sync run, and once
- * by `SyncTick` on mount so a client that loads with a stored 5-minute cadence
- * does not spend its first tick at 45s. This is a one-shot read, NOT a poll —
- * the recurring carrier is the sync run itself.
+ * The minimum app version rides the same settings read. Only a GOOD read moves
+ * the gate: an unreadable file is a share hiccup, and an absent one can be a
+ * transient SMB NotFoundError for a file that is really there — neither may
+ * lock a client out or let a blocked one back in. A real clear is written as a
+ * file without the field, which reads back as `ok`.
+ */
+function applyAppVersionGate(read: WorkspaceSettingsRead): void {
+  if (read.status !== "ok") return;
+  setAppVersionGate({ minVersion: minAppVersionFromSettings(read.file) });
+}
+
+/**
+ * Read the workspace settings and publish them: the cadence and the minimum
+ * app version. Called by every sync run, and once by `SyncTick` on mount (at
+ * sign-in) so a client that loads with a stored 5-minute cadence does not spend
+ * its first tick at 45s, and an outdated copy is gated before its first tick.
+ * This is a one-shot read, NOT a poll — the recurring carrier is the sync run
+ * itself.
  */
 export async function refreshSyncIntervalFromDisk(
   directoryHandle: DirectoryHandleLike | null,
   /** An already-open `5-system/` handle, when the caller has one. */
   systemDir?: DirectoryHandleLike | null
 ): Promise<number> {
-  const next = await readSyncIntervalMs(directoryHandle, { systemDir });
+  const read = await readWorkspaceSettings(directoryHandle, { systemDir });
+  applyAppVersionGate(read);
+  const next = syncIntervalFromSettings(read);
   applySyncInterval(next);
   return next;
 }
@@ -1293,7 +1316,7 @@ async function performSync(options: SyncRunOptions, manual: boolean): Promise<Sy
   // an admin's change propagates to other clients without a second timer. It
   // is deliberately NOT gated on a month being selected — the cadence is
   // workspace-wide, and a client sitting with no month selected still needs to
-  // pick up a change. `readSyncIntervalMs` never throws and never fails a run:
+  // pick up a change. `readWorkspaceSettings` never throws and never fails a run:
   // an unreadable settings file yields the default and leaves `ok` alone.
   if (directoryHandle) {
     await refreshSyncIntervalFromDisk(directoryHandle, systemDir);

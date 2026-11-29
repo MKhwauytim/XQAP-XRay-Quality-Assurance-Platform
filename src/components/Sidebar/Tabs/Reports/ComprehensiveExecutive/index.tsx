@@ -5,6 +5,7 @@ import { PageHeader } from "../../../../PageHeader/PageHeader";
 import { usePermissions } from "../../../../../auth/usePermissions";
 import { useLabels } from "../../../../../data/labels/useLabels";
 import type { MutationCapability } from "../../../../../auth/mutationCapability";
+import { exportBlockedMessage } from "../exportBlockedMessage";
 import { useWorkspace } from "../../../../../data/workspace/useWorkspace";
 import { subscribeToDataChange } from "../../../../../data/workspace/dataRefreshSignal";
 import type { DataRefreshFamily } from "../../../../../data/workspace/dataRefreshSignal";
@@ -213,7 +214,7 @@ export default function ComprehensiveExecutive() {
     if (exporting || !hasRows) return;
     const capability: MutationCapability = getMutationCapability("export-reports");
     if (!capability.allowed) {
-      setExportError(capability.reason === "read-only-mode" ? labels.msg_export_read_only_demo : labels.msg_export_not_permitted);
+      setExportError(exportBlockedMessage(capability.reason));
       return;
     }
     setExportError(null);

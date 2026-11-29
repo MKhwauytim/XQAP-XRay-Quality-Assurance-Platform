@@ -82,6 +82,25 @@ export const DEFAULT_LABELS = {
   settings_sync_no_workspace:    "لا توجد مساحة عمل متصلة لحفظ هذا الإعداد.",
   settings_sync_no_permission:   "لا تملك صلاحية تعديل فترة المزامنة.",
   settings_sync_manual_note:     "لا يؤثر هذا الإعداد على زر التحديث اليدوي — يظل يعمل فوراً عند الضغط عليه.",
+  settings_min_version_title:      "الحد الأدنى لنسخة التطبيق",
+  settings_min_version_note:       "أي نسخة من التطبيق أقدم من الحد الأدنى تستطيع عرض البيانات فقط، ولا تحفظ أي تغيير في مساحة العمل. يُحفظ الإعداد في مساحة العمل فينطبق على كل الأجهزة.",
+  settings_min_version_current:    "الحد الأدنى الحالي: {version}",
+  settings_min_version_none:       "لا يوجد حد أدنى",
+  settings_min_version_running:    "النسخة المفتوحة الآن: {version}",
+  settings_min_version_set:        "اعتماد النسخة الحالية حدًّا أدنى",
+  settings_min_version_clear:      "إلغاء الحد الأدنى",
+  settings_min_version_confirm_set_title:   "اعتماد حد أدنى لنسخة التطبيق",
+  settings_min_version_confirm_set:         "سيُمنع كل جهاز يفتح نسخة أقدم من v{version} من حفظ أي تغيير حتى يفتح ملف التطبيق المحدَّث. هل تريد المتابعة؟",
+  settings_min_version_confirm_clear_title: "إلغاء الحد الأدنى لنسخة التطبيق",
+  settings_min_version_confirm_clear:       "ستتمكن كل النسخ، بما فيها القديمة، من الحفظ في مساحة العمل مرة أخرى. هل تريد المتابعة؟",
+  settings_min_version_saved:      "تم حفظ الحد الأدنى — يُطبَّق على بقية الأجهزة خلال دورة مزامنة واحدة.",
+  settings_min_version_cleared:    "تم إلغاء الحد الأدنى لنسخة التطبيق.",
+  settings_min_version_save_failed: "تعذّر حفظ الحد الأدنى لنسخة التطبيق في مساحة العمل.",
+  settings_min_version_no_workspace: "لا توجد مساحة عمل متصلة لحفظ هذا الإعداد.",
+  settings_min_version_no_permission: "لا تملك صلاحية تعديل الحد الأدنى لنسخة التطبيق.",
+  settings_min_version_too_high:   "لا يمكن اعتماد حد أدنى أعلى من النسخة المفتوحة الآن.",
+  settings_min_version_invalid:    "رقم النسخة غير صالح.",
+  settings_min_version_conflict:   "تعارض في الكتابة: تعذّر حفظ الحد الأدنى لنسخة التطبيق بعد عدة محاولات.",
 
   // ── مقياس الواجهة (uiScaleStore.ts) ───────────────────────────────────────
   // A display preference, stored per BROWSER in localStorage — deliberately not
@@ -121,6 +140,7 @@ export const DEFAULT_LABELS = {
   // "read-only-mode") — distinct from msg_export_not_permitted, which covers
   // an actual missing-permission rejection.
   msg_export_read_only_demo: "وضع العرض التجريبي للقراءة فقط — لا يمكن تصدير التقارير من هذه الجلسة.",
+  msg_export_outdated_app:   "حدّث التطبيق: هذه النسخة أقدم من الحد الأدنى المعتمد، فلا يمكن التصدير منها.",
   dt_autofit_title:          "ملاءمة عرض الأعمدة المرئية حسب المحتوى",
   dt_autofit_button:         "ملاءمة الأعمدة",
   dt_resize_handle_title:    "اسحب لتغيير العرض، أو انقر مرتين للملاءمة التلقائية",
@@ -1019,6 +1039,11 @@ export const DEFAULT_LABELS = {
   app_unknown_error:         "خطأ غير معروف",
   app_restore_interrupted_warning:
     "تحذير: يبدو أن عملية استعادة نسخة احتياطية بدأها \"{startedBy}\" بتاريخ {startedAt} لم تكتمل. قد تكون بيانات مساحة العمل غير متطابقة — يُرجى إعادة تنفيذ الاستعادة من نفس النسخة الاحتياطية قبل متابعة العمل.",
+  // Placeholders: {running} = this copy's version, {min} = the workspace minimum.
+  app_outdated_banner:
+    "نسخة التطبيق المفتوحة (v{running}) أقدم من الحد الأدنى المعتمد (v{min}). أغلق هذه النسخة وافتح ملف التطبيق المشترك المحدَّث؛ لن تُحفظ أي تغييرات من هذه النسخة.",
+  app_outdated_banner_exempt:
+    "بصفتك مديرًا ما زال بإمكانك الحفظ وتعديل الحد الأدنى من الإعدادات.",
   app_workspace_aria:        "مساحة العمل",
   app_no_tabs_title:         "لا توجد تبويبات متاحة",
   app_no_tabs_desc_prefix:   "لا توجد صفحات مفعلة لهذا الدور حالياً:",
@@ -1264,6 +1289,7 @@ export const DEFAULT_LABELS = {
   um_action_type_backup_settings_changed:    "تغيير إعدادات النسخ الاحتياطي",
   um_action_type_label_override_changed:     "تعديل تسميات الواجهة",
   um_action_type_sync_interval_changed:      "تغيير فترة المزامنة",
+  um_action_type_min_app_version_changed:    "تغيير الحد الأدنى لنسخة التطبيق",
   um_action_type_admin_account_changed:      "تعديل حساب المدير",
   um_action_type_report_generated:           "توليد تقرير أو تصدير",
   um_action_type_file_auto_healed:           "إصلاح ملف تالف تلقائيًا",
@@ -2024,6 +2050,7 @@ export const DEFAULT_LABELS = {
   err_io_037_history_path_budget:          "تعذّر حفظ نسخة السجل السابقة لهذا الإجراء لأن مسار مجلد مساحة العمل طويل جدًا. الإجراء نفسه تم حفظه بنجاح؛ لم يُحفظ سوى سجل التغيير. لتفعيل السجل، انقل مجلد مساحة العمل إلى مسار أقصر (أقرب إلى جذر المجلد المشترك).",
   err_io_038_rotation_target_unconfirmed:  "تعذّر العثور على ملف بديل يمكن الوثوق به لحفظ هذه البيانات بعد عدة محاولات، لأن المجلد المشترك لم يُظهر بثبات ما إذا كانت الملفات المرشّحة فارغة أم لا. لم يُحذف أو يُستبدل أي ملف موجود بسبب هذا الخطأ — لم يُحفظ العنصر الجديد بعد. أعد المحاولة بعد قليل.",
   err_io_039_safe_browsing_check_failed:  "تعذّر إتمام الحفظ لأن الفحص الأمني للمتصفح لم ينجح (غالبًا بسبب ضعف الاتصال بالشبكة مؤقتًا). لم يُغيَّر الملف ولم تُفقد أي بيانات — أعد المحاولة بعد قليل.",
+  err_io_040_app_outdated:                 "لا يمكن الحفظ: هذه النسخة من التطبيق أقدم من الحد الأدنى المعتمد لمساحة العمل. حدّث التطبيق بإغلاق هذه النسخة وفتح ملف التطبيق المشترك المحدَّث، ثم أعد المحاولة.",
 
   err_auth_006_rehash_failed:          "تعذر تحديث تشفير كلمة المرور، وتم الإبقاء على التشفير السابق.",
   err_auth_007_rehash_persist_failed:  "تعذر حفظ تشفير كلمة المرور المحدّث في مساحة العمل.",

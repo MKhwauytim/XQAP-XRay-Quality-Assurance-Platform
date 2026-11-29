@@ -14,7 +14,8 @@ export type MutationDenialReason =
   | "page-not-editable"
   | "feature-disabled"
   | "read-only-mode"
-  | "workspace-unavailable";
+  | "workspace-unavailable"
+  | "outdated-app";
 
 export type MutationCapability =
   | { allowed: true; reason: null }
@@ -27,6 +28,11 @@ type MutationCapabilityInput = {
   featurePermissions: FeaturePermission[];
   isReadOnly: boolean;
   workspaceReady: boolean;
+  /**
+   * This copy is older than the workspace's minimum app version and the
+   * session is not exempt (`appVersionGate.isAppWriteBlocked`). Defaults to false.
+   */
+  isAppOutdated?: boolean;
 };
 
 /**
@@ -40,6 +46,7 @@ export function getMutationCapability({
   featurePermissions,
   isReadOnly,
   workspaceReady,
+  isAppOutdated = false,
 }: MutationCapabilityInput): MutationCapability {
   const tabId = FEATURE_TAB_LOOKUP[featureId];
   if (!tabId) return { allowed: false, reason: "unknown-feature" };
@@ -63,11 +70,16 @@ export function getMutationCapability({
 
   if (isReadOnly) return { allowed: false, reason: "read-only-mode" };
 
-  if (
-    FEATURE_MUTATION_STORAGE_LOOKUP[featureId] === "workspace" &&
-    !workspaceReady
-  ) {
+  const writesWorkspace = FEATURE_MUTATION_STORAGE_LOOKUP[featureId] === "workspace";
+
+  if (writesWorkspace && !workspaceReady) {
     return { allowed: false, reason: "workspace-unavailable" };
+  }
+
+  // Browser-only features (labels, the admin account) never reach the shared
+  // folder, so a stale copy may still use them.
+  if (writesWorkspace && isAppOutdated) {
+    return { allowed: false, reason: "outdated-app" };
   }
 
   return { allowed: true, reason: null };

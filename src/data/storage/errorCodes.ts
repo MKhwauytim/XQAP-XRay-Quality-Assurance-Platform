@@ -392,6 +392,11 @@ export const ERROR_CODES = {
       "the browser's after-write Safe Browsing check failed on close() (AbortError 'Failed to perform Safe Browsing check.'), typically while the network is degraded. close() never replaced the destination, so nothing was written and retrying is safe. Reported only once the write retry ladder is spent",
     labelKey: "err_io_039_safe_browsing_check_failed",
   },
+  "XQ-IO-040": {
+    meaning:
+      "write blocked: this copy of the app is older than the workspace's minimum app version (5-system/workspace-settings.json minAppVersion); reads stay allowed, the user must open the updated shared app file",
+    labelKey: "err_io_040_app_outdated",
+  },
 
   // ── AUTH: login / session / permissions ──────────────────────────────────
   "XQ-AUTH-001": {

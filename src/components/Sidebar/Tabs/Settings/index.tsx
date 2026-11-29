@@ -58,6 +58,7 @@ import { MergeMonthSection } from "./MergeMonthSection";
 import { ExcelRowsIntoMonthSection } from "./ExcelRowsIntoMonthSection";
 import { SplitMonthSection } from "./SplitMonthSection";
 import { AboutSection } from "./AboutSection";
+import { MinAppVersionSection } from "./MinAppVersionSection";
 import { usePermissions } from "../../../../auth/usePermissions";
 
 export const tabConfig: SidebarTabModule["tabConfig"] = {
@@ -625,6 +626,7 @@ function SettingsPage() {
       <ExcelRowsIntoMonthSection />
       <SplitMonthSection />
       <DeleteMonthSection />
+      <MinAppVersionSection />
       <AboutSection />
     </div>
   );

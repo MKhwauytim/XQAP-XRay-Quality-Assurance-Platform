@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -55,6 +56,7 @@ import {
   type ManagedLoginUser
 } from "./userManagement";
 import { ORGANIZATION_PATH_TEXT, ZATCA_LOGO_URL } from "../branding/organization";
+import { setAppVersionGate } from "../data/storage/appVersionGate";
 import { DEMO_WORKSPACE_NAME } from "../data/workspace/demoWorkspace";
 import {
   readSimModeConfig,
@@ -101,6 +103,13 @@ function isBootstrapAdminSession(session: AuthSession): boolean {
 // misdiagnosed as a deleted/deactivated managed user and cleared on every login.
 function isExemptFromManagedUserValidation(session: AuthSession): boolean {
   return isBootstrapAdminSession(session) || session.mode === "demo";
+}
+
+// The real admin (never a previewed role) and the in-memory demo session keep
+// writing when this copy is older than the workspace's minimum app version, so
+// the admin can always lower or clear the minimum (appVersionGate.ts).
+function isExemptFromAppVersionGate(session: AuthSession | null): boolean {
+  return session !== null && (session.role === ADMIN_ROLE || session.mode === "demo");
 }
 
 function getRememberedLoginUsername(): string {
@@ -151,6 +160,11 @@ export default function AuthGate({ children }: AuthGateProps) {
   } = useWorkspace();
   const labels = useLabels();
   const [session, setSession] = useState<AuthSession | null>(getInitialSession);
+  // A LAYOUT effect so the exemption is in place before any child's passive
+  // effect (SyncTick, the answer replay runner) can start a write.
+  useLayoutEffect(() => {
+    setAppVersionGate({ exempt: isExemptFromAppVersionGate(session) });
+  }, [session]);
   const [managedUsers, setManagedUsers] = useState<ManagedLoginUser[]>(() =>
     getManagedLoginUsers()
   );

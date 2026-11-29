@@ -16,7 +16,6 @@ import { SampleSnapshotBanner } from "../../../SampleSnapshotBanner/SampleSnapsh
 import { sampleRowsMissingFromPopulation } from "../../../../data/reporting/executiveReportData";
 import type { PreparedPopulationRow } from "../../../../data/population/populationTypes";
 import { useLabels } from "../../../../data/labels/useLabels";
-import { getLabels } from "../../../../data/labels/labelsStore";
 import { buildReportModel } from "../../../../data/reporting/executive/model/reportModel";
 import type { ReportModel } from "../../../../data/reporting/executive/model/reportModel";
 import KpiDashboard from "./KpiDashboard";
@@ -24,7 +23,7 @@ import DailyWorkReportCard from "./DailyWorkReportCard";
 import type { ExecutiveReportInput } from "../../../../data/reporting/executiveReportTypes";
 import { getManagedLoginUsers } from "../../../../auth/userManagement";
 import { usePermissions } from "../../../../auth/usePermissions";
-import type { MutationCapability } from "../../../../auth/mutationCapability";
+import { exportBlockedMessage } from "./exportBlockedMessage";
 import { TabGuard } from "../../../PermissionGuard";
 import { isElementOnScreen } from "../../../../utils/viewVisibility";
 import { LoadingState } from "../../../StateViews/StateViews";
@@ -114,25 +113,6 @@ type MonthMeta = {
 
 // ── Analytics dashboard helpers ─────────────────────────────────────────────
 
-/**
- * Maps a rejected export MutationCapability to the message shown to the user.
- *
- * The distinction matters and used to be lost. The demo/viewer account is role
- * "admin" (full feature access, so `can` and the render-time `canExportReports`
- * gate both read true) but `session.mode === "demo"`, which
- * `getMutationCapability` rejects with reason "read-only-mode" — a completely
- * different cause from "feature-disabled"/"page-not-editable". Showing the
- * generic no-permission message there is actively misleading: the viewer *does*
- * have export permission, the session is just read-only.
- *
- * Reads through `getLabels()` rather than `useLabels()` because this is a module
- * function called from event handlers, not a component — `getLabels()` still
- * picks up an admin's Settings-tab override, it simply does not re-render on it.
- */
-function exportBlockedMessage(reason: MutationCapability["reason"]): string {
-  const L = getLabels();
-  return reason === "read-only-mode" ? L.msg_export_read_only_demo : L.msg_export_not_permitted;
-}
 
 /** username → display name map for reviewers, from managed users. */
 function buildDisplayNameMap(): Record<string, string> {
