@@ -1368,6 +1368,19 @@ type WriteBuild = (ctx: { previous: ItemAnswer | undefined }) => AnswerWriteDeci
  * migration commits (spec §6). Caught by `performAnswerWrite`, which defers the
  * save to the local pending queue / outbox.
  */
+/**
+ * A full answer save whose segment `close()` resolved but could not be read
+ * back ("unverified"). The bytes are probably on the share, but this machine
+ * cannot prove another one will see them, so the save stays queued: a later
+ * attempt with the same event identity confirms it (the fold dedupes by id).
+ */
+class AnswerAppendUnverifiedError extends Error {
+  constructor() {
+    super("answer segment written but could not be read back");
+    this.name = "AnswerAppendUnverifiedError";
+  }
+}
+
 class AnswersMigrationInProgressError extends Error {
   constructor() {
     super("answers layout migration in progress");
@@ -1636,12 +1649,15 @@ async function performAnswerWrite(
     // save that found the lock (review finding 4): a flat append landing after
     // the migration's last listing would be invisible to every v2 reader.
     if (layout === "v1") await assertStillV1BeforeFlatAppend(directoryHandle, monthFolderName);
-    await timeAnswerStep("submit.append", () => appendAnswerEventSegment(decided.parentDir, batch, decided.writer, decided.appendConfig, {
+    const verification = await timeAnswerStep("submit.append", () => appendAnswerEventSegment(decided.parentDir, batch, decided.writer, decided.appendConfig, {
       deadline,
       listedSegmentNames: decided.listedNames,
       // A blind append has no fresh listing: probe for a head another tab rotated to.
       probeAheadForHead: decided.blind,
     }), { events: batch.length });
+    // Only a full save can be re-queued safely (see `pendingEligible`); a reopen
+    // or note keeps the old "inconclusive, not failed" contract.
+    if (verification === "unverified" && pendingEligible) throw new AnswerAppendUnverifiedError();
     if (layout === "v2") {
       reflectLocalAppendInAssigneeCache(directoryHandle, monthFolderName, username, batch);
       await touchV2FolderHead(directoryHandle, monthFolderName, decided.parentDir, username, username);
@@ -1671,6 +1687,9 @@ async function performAnswerWrite(
         ok: false as const,
         error: mirrorCandidate && pendingEligible ? labels.answers_migration_save_deferred : labels.answers_migration_action_blocked,
       };
+    }
+    if (error instanceof AnswerAppendUnverifiedError) {
+      return { ok: false as const, error: getLabels().answer_save_unverified_queued };
     }
     return casFailureFromCause(error, { context: `answers:${telemetryAction}`, onExhausted });
   });
