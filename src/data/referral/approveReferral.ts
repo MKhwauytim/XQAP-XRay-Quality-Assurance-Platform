@@ -39,7 +39,7 @@ import { loadMonthPopulationFinal } from "../population/populationStorage";
 import { loadPopulationConfig } from "../population/populationConfig";
 import { loadSampleMaster } from "../sampling/sampleStorage";
 import { reopenSubmittedAnswer } from "../answers/reopenAnswer";
-import { loadEmployeeAnswers } from "../answers/answerStorage";
+import { checkAnsweredCases } from "../answers/answeredCases";
 import {
   effectiveDecision,
   loadAllSupervisorDecisions,
@@ -70,31 +70,17 @@ export type DenyResult =
   | { ok: false; code: "already-reviewed" }
   | { ok: false; code: "decision-failed"; error: string };
 
-/**
- * Step 3b: refuse when the requester already submitted an answer for any of
- * `xrayImageIds`. An answers read that fails, or that could not open one of the
- * requester's segments, cannot prove the cases are unanswered, so it refuses too
- * (retriable) rather than risk orphaning an answer it could not see.
- */
+/** Step 3b: refuse when the requester already submitted an answer (see `checkAnsweredCases`). */
 async function refuseIfAnswered(
   directoryHandle: DirectoryHandleLike,
   monthFolderName: string,
   requester: string,
   xrayImageIds: readonly string[]
 ): Promise<Extract<ApprovalResult, { ok: false }> | null> {
-  let file;
-  try {
-    file = await loadEmployeeAnswers(directoryHandle, monthFolderName, requester);
-  } catch {
-    return { ok: false, code: "answers-unverifiable" };
-  }
-  if (file.unreadableSegments?.length) return { ok: false, code: "answers-unverifiable" };
-  const wanted = new Set(xrayImageIds);
-  const answeredIds = file.items
-    .filter((item) => item.status === "submitted" && wanted.has(item.xrayImageId))
-    .map((item) => item.xrayImageId)
-    .sort();
-  return answeredIds.length > 0 ? { ok: false, code: "already-answered", answeredIds } : null;
+  const check = await checkAnsweredCases(directoryHandle, monthFolderName, requester, xrayImageIds);
+  if (check.kind === "unverifiable") return { ok: false, code: "answers-unverifiable" };
+  if (check.kind === "answered") return { ok: false, code: "already-answered", answeredIds: check.xrayImageIds };
+  return null;
 }
 
 export async function approveReferral(params: {

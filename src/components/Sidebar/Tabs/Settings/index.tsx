@@ -50,6 +50,7 @@ import { UiScaleSection } from "./UiScaleSection";
 import { ErrorLogSection } from "./ErrorLogSection";
 import { StorageSection } from "./StorageSection";
 import { DecisionRepairSection } from "./DecisionRepairSection";
+import { AnswerRelinkSection } from "./AnswerRelinkSection";
 import { TemplateRepairSection } from "./TemplateRepairSection";
 import { PopulationRecoverySection } from "./PopulationRecoverySection";
 import { DeleteMonthSection } from "./DeleteMonthSection";
@@ -617,6 +618,7 @@ function SettingsPage() {
       <ErrorLogSection />
       <StorageSection />
       <DecisionRepairSection />
+      <AnswerRelinkSection />
       <TemplateRepairSection />
       <PopulationRecoverySection />
       <MergeMonthSection />

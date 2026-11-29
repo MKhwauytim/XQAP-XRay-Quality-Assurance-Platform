@@ -25,6 +25,7 @@
 // this file's own tests, but nothing here persists one to disk yet. See the
 // Stage 2 completion report for the reasoning and the perf follow-up this implies.
 
+import { sameAnswerUser } from "./answerUser";
 import type { DirectoryHandleLike } from "../storage/fileSystemAccess";
 import { readOptionalJson, safeWriteJson } from "../storage/safeWrite";
 import { casFailureFromCause, casLoop, isPermissionLostError, withJitter } from "../storage/casLoop";
@@ -165,9 +166,6 @@ export const VALUE_HISTORY_CAP = 20;
  * to compare two usernames for equality, never to build a file name — that is
  * `answerFileName`/`safeWorkspaceFilePart`'s job.
  */
-function sameUser(a: string, b: string): boolean {
-  return a.trim().toLowerCase() === b.trim().toLowerCase();
-}
 
 /* ───────────────────────── monotonic event clock ─────────────────────────
  * `eventAt` is the fold's PRIMARY total-order key (§4); `eventId` is only a
@@ -723,7 +721,7 @@ async function readMonthAnswerEvents(
 /** Every event this employee is the file-owner of — see `answeredBy` below. */
 /** Exported alongside `readAllAnswerEventsForMonth` — see its note. */
 export function eventsForEmployee(events: readonly AnswerEvent[], username: string): AnswerEvent[] {
-  return events.filter((event) => sameUser(event.answeredBy ?? "", username));
+  return events.filter((event) => sameAnswerUser(event.answeredBy ?? "", username));
 }
 
 /** (month, user) chains already reported as repaired this session — one log line each, not one per read. */
@@ -1928,7 +1926,7 @@ export async function upsertItemAnswerOnBehalf(
       error: "تعذر حفظ الإجابة نيابةً عن الموظف: لم يُحدَّد المستخدم الذي قام بالإجابة.",
     };
   }
-  if (sameUser(author, assigneeUsername)) {
+  if (sameAnswerUser(author, assigneeUsername)) {
     // Not on behalf of anyone — the assignee answering their own sample.
     return upsertItemAnswer(directoryHandle, monthFolderName, assigneeUsername, item);
   }

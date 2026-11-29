@@ -20,6 +20,7 @@
 // changing it is a separate, visible decision, never a side effect of changing
 // how answers are stored.
 
+import { sameAnswerUser } from "./answerUser";
 import type { DirectoryHandleLike } from "../storage/fileSystemAccess";
 import { ANSWER_EVENTS_FOLDERS } from "../workspace/workspacePaths";
 import {
@@ -476,10 +477,6 @@ function withValueHistory(
   return { ...next, valueHistory: appendValueHistory(previous.valueHistory, entry) };
 }
 
-/** `sameUser` from `answerStorage.ts` — comparison only, never used to build a name. */
-function sameUser(left: string, right: string): boolean {
-  return left.trim().toLowerCase() === right.trim().toLowerCase();
-}
 
 /**
  * The item an `item-saved` event describes, before history folding.
@@ -852,7 +849,7 @@ function applyAnswerEvent(
       // `author === assignee` is NOT on-behalf — it is a self-answer that
       // arrived through the supervisor UI, recorded as one (no attribution
       // field, no history entry), exactly as `upsertItemAnswerOnBehalf` does.
-      if (author === "" || sameUser(author, assignee)) {
+      if (author === "" || sameAnswerUser(author, assignee)) {
         return foldSelfSave(event, previous, fileUsername);
       }
       const onBehalf = foldOnBehalfSave(event, previous, assignee, author);
