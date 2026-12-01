@@ -42,8 +42,13 @@ export { computeWorkingDaysForDeadline } from "./distributionDerivation";
  *   from it. Persisted derived output changes, so every v4 snapshot and
  *   checkpoint refolds once, and employee mirrors pick the new quota up
  *   through their deriveVersion guard. Folded ENTRIES are unchanged.
+ * - v6: (v163.0, 2026-12-01) the fold understands `replacement-reverted` and
+ *   reads event schema version 2. A copy older than v163.0 drops those events
+ *   yet can still persist a snapshot whose event set names them, so a v5
+ *   snapshot is never trusted again: one refold per month. Entries are
+ *   unchanged for every month without a revert.
  */
-export const DERIVE_VERSION = 5;
+export const DERIVE_VERSION = 6;
 
 /**
  * Identity of the `sampleRows` a derivation was folded against (v4).
@@ -88,6 +93,16 @@ export function sampleRowsFingerprint(rows: readonly PreparedPopulationRow[]): s
  * event shape. Bump when the event schema changes in a fold-affecting way.
  */
 export const EVENT_SCHEMA_VERSION = 1;
+
+/**
+ * Version stamped on the two events of a replacement revert (v163.0), and the
+ * highest version this build folds. A copy older than v163.0 folds only
+ * version 1, so it drops BOTH revert events and keeps reading the month exactly
+ * as it was before the revert: original retired, replacement live. It never
+ * folds half a revert. Every other builder still stamps
+ * {@link EVENT_SCHEMA_VERSION}, so ordinary events stay readable by old copies.
+ */
+export const READER_EVENT_SCHEMA_VERSION = 2;
 
 export function createEventId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -243,6 +258,44 @@ export function buildReplacedEvent(params: {
   };
 }
 
+/**
+ * Undo an approved replacement: the ORIGINAL comes back to its assignee as
+ * pending, and the replacement is retired in its place (`replaced`, pointing
+ * back at the original). Used when the original had already been answered
+ * before the replacement was approved, so the answer is shown again
+ * (`answerRelink.ts`). Both events carry {@link READER_EVENT_SCHEMA_VERSION}
+ * and one shared `sourceRequestId`, so an older copy drops both and never folds
+ * half a revert.
+ */
+export function buildReplacementRevertEvents(params: {
+  originalId: string;
+  replacementId: string;
+  assignedTo: string;
+  eventBy: string;
+  notes: string;
+}): DistributionEvent[] {
+  const eventAt = new Date().toISOString();
+  const sourceRequestId = `replacement-revert:${params.originalId}`;
+  const common = { eventSchemaVersion: READER_EVENT_SCHEMA_VERSION, eventAt, eventBy: params.eventBy, notes: params.notes, sourceRequestId };
+  return [
+    {
+      ...common,
+      eventId: createEventId(),
+      eventType: "replacement-reverted",
+      xrayImageId: params.originalId,
+      assignedTo: params.assignedTo,
+    },
+    {
+      ...common,
+      eventId: createEventId(),
+      eventType: "replaced",
+      xrayImageId: params.replacementId,
+      assignedTo: params.assignedTo,
+      replacedById: params.originalId,
+    },
+  ];
+}
+
 // Derive the current distribution state from the event log.
 // Each entry represents the latest state of a sample item.
 export function deriveCurrentDistribution(
@@ -276,7 +329,7 @@ export function deriveCurrentDistributionWithFacts(
   const { entries, droppedEventIds, droppedImageIds, absentRowEventIds, absentRowImageIds } = foldDistributionEvents(
     log.events,
     sampleRows,
-    EVENT_SCHEMA_VERSION
+    READER_EVENT_SCHEMA_VERSION
   );
 
   // One aggregated report per derivation (not per event): a log permanently
@@ -394,7 +447,7 @@ export function deriveCurrentDistributionIncremental(
   const { entries, droppedEventIds, droppedImageIds, absentRowEventIds } = foldDistributionEvents(
     newEvents,
     sampleRows,
-    EVENT_SCHEMA_VERSION,
+    READER_EVENT_SCHEMA_VERSION,
     resumeEntries
   );
 

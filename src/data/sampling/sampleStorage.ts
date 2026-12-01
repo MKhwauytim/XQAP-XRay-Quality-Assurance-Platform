@@ -425,6 +425,85 @@ export async function appendSampleRow(
   );
 }
 
+/** One replacement to undo: `originalId` becomes live again, `replacementId` is retired. */
+export type SampleReplacementRevert = { originalId: string; replacementId: string };
+
+/**
+ * Inverse of {@link appendSampleRow}'s substitution, for undoing an approved
+ * replacement whose original had already been answered (v163.0,
+ * `answerRelink.ts`). Swaps the two ids in `replacedRowIds` and moves every
+ * count back: the replacement row stays in `rows` as the audit trail, exactly
+ * as the original did while it was retired.
+ *
+ * Idempotent: a pair is applied only while the sample still shows the
+ * original retired and the replacement live, and both rows exist. A call with
+ * nothing to apply writes nothing, so a retry after a failed event append
+ * resumes cleanly.
+ */
+export async function revertSampleReplacements(
+  directoryHandle: DirectoryHandleLike,
+  monthFolderName: string,
+  pairs: readonly SampleReplacementRevert[]
+): Promise<{ ok: true; data: SampleMasterData } | { ok: false; error: string }> {
+  await ensureMonthWritable(directoryHandle, monthFolderName);
+  return casLoop<{ ok: true; data: SampleMasterData } | { ok: false; error: string }>(
+    async (writeToken) => {
+      const current = await loadSampleMaster(directoryHandle, monthFolderName);
+      if (!current) {
+        return { done: true, result: { ok: false as const, error: codedMessage("XQ-SMP-006") } };
+      }
+      const rowsById = new Map(current.rows.map((r) => [r.xrayImageId, r]));
+      const retired = new Set(current.replacedRowIds ?? []);
+      const classifyMappings = current.stageMappingsSnapshot;
+      let { portAllocations, stageAllocations, certScanActual, nonCertScanActual } = current;
+      let changed = false;
+      for (const { originalId, replacementId } of pairs) {
+        const original = rowsById.get(originalId);
+        const replacement = rowsById.get(replacementId);
+        if (!original || !replacement || !retired.has(originalId) || retired.has(replacementId)) continue;
+        retired.delete(originalId);
+        retired.add(replacementId);
+        portAllocations = adjustPortAllocations(adjustPortAllocations(portAllocations, original, 1), replacement, -1);
+        stageAllocations = adjustStageAllocations(
+          adjustStageAllocations(stageAllocations, original, 1, classifyMappings), replacement, -1, classifyMappings
+        );
+        certScanActual += (isCertScanRow(original) ? 1 : 0) - (isCertScanRow(replacement) ? 1 : 0);
+        nonCertScanActual += (isCertScanRow(original) ? 0 : 1) - (isCertScanRow(replacement) ? 0 : 1);
+        changed = true;
+      }
+      if (!changed) return { done: true, result: { ok: true as const, data: current } };
+
+      // Keep the array's order: the restored id leaves its slot, the retired one is appended.
+      const nextRetiredIds = [
+        ...(current.replacedRowIds ?? []).filter((id) => retired.has(id)),
+        ...[...retired].filter((id) => !(current.replacedRowIds ?? []).includes(id)),
+      ];
+      const nextRevision = (current.revision ?? 0) + 1;
+      const updated: SampleMasterData = {
+        ...current,
+        revision: nextRevision,
+        _writeToken: writeToken,
+        totalActual: current.rows.length - nextRetiredIds.length,
+        certScanActual,
+        nonCertScanActual,
+        // A bucket the replacement itself created (nothing drawn there, no
+        // population behind it) is empty again; keep it out of reports.
+        portAllocations: portAllocations.filter((p) => p.populationSize > 0 || p.actualTotalDrawn > 0 || p.allocatedQuota > 0),
+        stageAllocations: stageAllocations.filter((st) => st.populationSize > 0 || st.actualDrawn > 0 || st.targetQuota > 0),
+        replacedRowIds: nextRetiredIds,
+      };
+      const writeResult = await saveSampleMaster(directoryHandle, monthFolderName, updated);
+      if (!writeResult.ok) return { done: false };
+      const verify = await loadSampleMaster(directoryHandle, monthFolderName);
+      if (verify?.revision === nextRevision && verify._writeToken === writeToken) {
+        return { done: true, result: { ok: true as const, data: updated } };
+      }
+      return { done: false };
+    },
+    { context: "sampling:revertReplacement", conflictError: "تعارض في الكتابة: لم يتمكن النظام من استعادة سطر العينة بعد عدة محاولات." }
+  );
+}
+
 /**
  * Bulk counterpart of {@link appendSampleRow} for moving whole samples between
  * months (month merge, ad-hoc move, extra-sample import). Rows whose

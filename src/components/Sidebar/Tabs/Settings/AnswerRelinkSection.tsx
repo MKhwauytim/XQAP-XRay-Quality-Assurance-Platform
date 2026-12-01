@@ -22,6 +22,8 @@ import "./DecisionRepairSection.css";
 type Notice = { kind: "ok" | "error" | "info"; text: string };
 
 const SKIP_LABEL: Record<RelinkSkipReason, LabelKey> = {
+  "replacement-answered": "answer_relink_skip_replacement_answered",
+  "replacement-not-pending": "answer_relink_skip_replacement_not_pending",
   "assignee-also-answered": "answer_relink_skip_assignee_answered",
   "assignee-has-draft": "answer_relink_skip_assignee_draft",
   "multiple-answerers": "answer_relink_skip_multiple",
@@ -37,6 +39,11 @@ const SKIP_LABEL: Record<RelinkSkipReason, LabelKey> = {
  * Gated like DecisionRepairSection (`view-error-log`: admin-only by default).
  * Own month picker for the same reason that section gives.
  */
+/** Cases one apply would fix: returned (transfer) plus restored (replacement). */
+function fixCount(plan: RelinkPlan | null): number {
+  return plan ? plan.relink.length + plan.restore.length : 0;
+}
+
 export function AnswerRelinkSection() {
   const { can, canMutate } = usePermissions();
   const canView = can("view-error-log");
@@ -93,7 +100,7 @@ export function AnswerRelinkSection() {
     setBusy(false);
     setNotice(
       result.ok
-        ? { kind: "ok", text: L.answer_relink_done.replace("{count}", String(result.relinked.length)) }
+        ? { kind: "ok", text: L.answer_relink_done.replace("{count}", String(result.relinked.length + result.restored.length)) }
         : { kind: "error", text: L.answer_relink_failed.replace("{error}", result.error) }
     );
     await scan({ keepNotice: true });
@@ -105,7 +112,7 @@ export function AnswerRelinkSection() {
         <ChevronRight size={16} className={isOpen ? "decision-repair-chevron-open" : ""} />
         <Link2 size={16} />
         <span>{L.answer_relink_title}</span>
-        {plan && plan.relink.length > 0 && <span className="decision-repair-badge">{plan.relink.length}</span>}
+        {fixCount(plan) > 0 && <span className="decision-repair-badge">{fixCount(plan)}</span>}
       </button>
 
       {isOpen && (
@@ -129,9 +136,9 @@ export function AnswerRelinkSection() {
             <button type="button" className="ew-btn-secondary" onClick={() => void scan()} disabled={busy || !directoryHandle || !month}>
               {busy ? L.decision_repair_scanning : L.decision_repair_scan_btn}
             </button>
-            {canRepair && plan && plan.relink.length > 0 && (
+            {canRepair && fixCount(plan) > 0 && (
               <button type="button" className="ew-btn-secondary" disabled={busy} onClick={() => setConfirming(true)}>
-                {L.answer_relink_apply_btn.replace("{count}", String(plan.relink.length))}
+                {L.answer_relink_apply_btn.replace("{count}", String(fixCount(plan)))}
               </button>
             )}
           </div>
@@ -143,11 +150,11 @@ export function AnswerRelinkSection() {
             </p>
           )}
 
-          {plan && plan.relink.length === 0 && plan.skipped.length === 0 && (
+          {plan && fixCount(plan) === 0 && plan.skipped.length === 0 && (
             <p className="decision-repair-empty">{L.answer_relink_none}</p>
           )}
 
-          {plan && plan.relink.length + plan.skipped.length > 0 && (
+          {plan && fixCount(plan) + plan.skipped.length > 0 && (
             <table className="decision-repair-table">
               <thead>
                 <tr>
@@ -164,6 +171,14 @@ export function AnswerRelinkSection() {
                     <td>{c.answeredBy}</td>
                     <td>{c.currentAssignee}</td>
                     <td>{L.answer_relink_action_return.replace("{to}", c.answeredBy)}</td>
+                  </tr>
+                ))}
+                {plan.restore.map((c) => (
+                  <tr key={`x-${c.xrayImageId}`}>
+                    <td>{c.xrayImageId}</td>
+                    <td>{c.assignee}</td>
+                    <td>{c.assignee}</td>
+                    <td>{L.answer_restore_action.replace("{replacement}", c.replacementId)}</td>
                   </tr>
                 ))}
                 {plan.skipped.map((s) => (
@@ -184,8 +199,8 @@ export function AnswerRelinkSection() {
         <ConfirmDialog
           open
           title={L.answer_relink_confirm_title}
-          message={L.answer_relink_confirm_body.replace("{count}", String(plan.relink.length))}
-          confirmLabel={L.answer_relink_apply_btn.replace("{count}", String(plan.relink.length))}
+          message={L.answer_relink_confirm_body.replace("{count}", String(fixCount(plan)))}
+          confirmLabel={L.answer_relink_apply_btn.replace("{count}", String(fixCount(plan)))}
           onConfirm={() => {
             setConfirming(false);
             void relink();

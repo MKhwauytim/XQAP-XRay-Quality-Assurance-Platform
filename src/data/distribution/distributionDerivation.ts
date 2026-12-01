@@ -101,7 +101,9 @@ function isIllegalTerminalTransition(
   existing: DistributionEntry | undefined,
   event: DistributionEvent
 ): boolean {
-  if (existing?.status === "replaced") return event.eventType !== "replaced";
+  if (existing?.status === "replaced") return event.eventType !== "replaced" && event.eventType !== "replacement-reverted";
+  // Only a retired case can be un-retired.
+  if (event.eventType === "replacement-reverted") return true;
   return existing?.status === "completed" &&
     (event.eventType === "assigned" || event.eventType === "reassigned");
 }
@@ -146,7 +148,12 @@ const TRANSITION_HANDLERS: Record<DistributionEventType, TransitionHandler> = {
   reopened: (event, existing) => {
     const prior = priorTransitionValues(event, existing);
     return { status: "pending", assignedTo: prior.assignee, replacedById: prior.replacement };
-  }
+  },
+  "replacement-reverted": (event, existing) => ({
+    status: "pending",
+    assignedTo: existing?.assignedTo ?? event.assignedTo,
+    replacedById: null
+  })
 };
 
 function isKnownEventType(eventType: string): boolean {
