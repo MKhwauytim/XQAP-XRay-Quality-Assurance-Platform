@@ -493,6 +493,12 @@ export function createSaveAnswerHandler(deps: {
       setStatusMsg({ type: "error", text });
       return { ok: false, message: text };
     }
+    // Same stranding as a pending request: a retired case is seen by nobody, so its answer would be too.
+    if (entry.status === "replaced") {
+      const text = getLabels().ew_answer_blocked_replaced;
+      setStatusMsg({ type: "error", text });
+      return { ok: false, message: text };
+    }
     if (forUser === username && hasOwnPendingRequest?.(xrayImageId)) {
       const text = getLabels().ew_answer_blocked_pending_request;
       setStatusMsg({ type: "error", text });

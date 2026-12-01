@@ -136,3 +136,23 @@ describe("createSaveAnswerHandler with a pending transfer/replacement request", 
     expect(m.submitAnswerLocalFirst).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("createSaveAnswerHandler on a retired (replaced) case", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    m.getAnswerSubmitMode.mockReturnValue("outbox");
+    m.submitAnswerLocalFirst.mockResolvedValue({ stored: true });
+  });
+
+  // An answer on a retired case is filed under a case nobody sees any more —
+  // the same stranding the pending-request guard prevents.
+  it("refuses the submission and writes nothing", async () => {
+    const { handler, setStatusMsg } = setup();
+    const replaced = { xrayImageId: "img1", assignedTo: "alice", status: "replaced" } as unknown as DistributionEntry;
+    const text = getLabels().ew_answer_blocked_replaced;
+    expect(await handler(replaced, [])).toEqual({ ok: false, message: text });
+    expect(setStatusMsg).toHaveBeenCalledWith({ type: "error", text });
+    expect(m.submitAnswerLocalFirst).not.toHaveBeenCalled();
+    expect(m.upsertItemAnswer).not.toHaveBeenCalled();
+  });
+});
