@@ -1269,6 +1269,37 @@ describe("XrayReferrals bulk reassignment (oversight roles)", () => {
     expect(referrals.requests[0]!.xrayImageIds).toEqual(["IMG-2"]);
   });
 
+  it("refuses to request a transfer of a case its owner already answered, and writes no request (field report 2026-12-01)", async () => {
+    writeSession({ role: "supervisor", username: "sup-1", loginAt: new Date().toISOString() });
+    writeUserManagementState(createEmptyUserManagementState(), false);
+
+    const root = createMemoryDirectory("root");
+    await seedTwoAssignedSamples(root, "sup-1");
+    const now = new Date().toISOString();
+    const upserted = await upsertItemAnswer(root, MONTH, "sup-1", {
+      xrayImageId: "IMG-1", templateId: "tmpl-x", templateVersion: 1, answers: [],
+      lastSavedAt: now, submittedAt: now, answeredBy: "sup-1", status: "submitted",
+    });
+    if (!upserted.ok) throw new Error(`seed answer failed: ${upserted.error}`);
+
+    render(<XrayReferrals directoryHandle={root} />);
+    await waitFor(() => expect(screen.getAllByText("IMG-2").length).toBeGreaterThan(0));
+
+    fireEvent.click(screen.getByRole("button", { name: /إسناد الكل المطابق للتصفية/ }));
+    const dialog = await waitFor(() => screen.getByRole("dialog"), { timeout: 5000 });
+    fireEvent.change(within(dialog).getByLabelText(/الموظف المستلم/), { target: { value: "jalgahamdi" } });
+    await waitFor(() =>
+      expect(within(dialog).getByText(/سيتم إرسال طلب إحالة 2 عينة إلى jalgahamdi/)).toBeInTheDocument()
+    );
+    fireEvent.change(within(dialog).getByLabelText(/سبب الإحالة/), { target: { value: "إعادة توزيع العمل" } });
+    fireEvent.click(within(dialog).getByLabelText(/أؤكد مراجعة الملخص/));
+    fireEvent.click(within(dialog).getByRole("button", { name: "إرسال طلب الإحالة" }));
+
+    const text = getLabels().ew_request_blocked_answered.replace("{ids}", "IMG-1");
+    await waitFor(() => expect(within(dialog).getByText(text)).toBeInTheDocument());
+    expect((await loadReferralLog(root, MONTH)).requests).toHaveLength(0);
+  });
+
   it("surfaces a closed month inside the modal instead of throwing, and writes nothing (month-lock rejection)", async () => {
     writeSession({ role: "supervisor", username: "sup-1", loginAt: new Date().toISOString() });
     writeUserManagementState(createEmptyUserManagementState(), false);

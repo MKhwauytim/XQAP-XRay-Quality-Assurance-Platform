@@ -4,6 +4,7 @@ import { act, renderHook } from "@testing-library/react";
 import { isPopulationReadFailure, useReplacementFlow, type ReplacementFlowInput } from "./useReplacementFlow";
 import type { DistributionEntry } from "../../../../../../data/distribution/distributionTypes";
 import type { DirectoryHandleLike } from "../../../../../../data/storage/fileSystemAccess";
+import { getLabels } from "../../../../../../data/labels/labelsStore";
 
 const entry = { xrayImageId: "IMG-1", assignedTo: "emp", status: "pending" } as unknown as DistributionEntry;
 
@@ -17,6 +18,7 @@ function setup(over: Partial<ReplacementFlowInput> = {}) {
     pendingReplacementIds: new Set(), stageMappings: undefined,
     setSampleMaster: vi.fn(), setAllEntries: vi.fn(), setStatusMsg,
     folderForRow: () => "5-May-2026", loadData, selectEntry: vi.fn(),
+    isAnswered: () => false,
     ...over,
   };
   return { ...renderHook(() => useReplacementFlow(input)), setStatusMsg, loadData };
@@ -42,6 +44,16 @@ describe("useReplacementFlow guards", () => {
     const { result, setStatusMsg } = setup({ pendingReplacementIds: new Set(["IMG-1"]) });
     await act(async () => { await result.current.openReplacementDialog(entry); });
     expect(setStatusMsg).toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
+    expect(result.current.replacementDialog).toBeNull();
+  });
+
+  it("refuses to open the dialog for a case its owner already answered (field report 2026-12-01)", async () => {
+    const { result, setStatusMsg } = setup({ isAnswered: (e) => e.xrayImageId === "IMG-1" });
+    await act(async () => { await result.current.openReplacementDialog(entry); });
+    expect(setStatusMsg).toHaveBeenCalledWith({
+      type: "error",
+      text: getLabels().ew_request_blocked_answered.replace("{ids}", "IMG-1"),
+    });
     expect(result.current.replacementDialog).toBeNull();
   });
 

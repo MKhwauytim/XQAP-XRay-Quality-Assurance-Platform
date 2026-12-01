@@ -59,6 +59,8 @@ export type ReplacementFlowInput = {
   folderForRow: (xrayImageId: string) => string;
   loadData: (opts?: { silent?: boolean }) => Promise<void>;
   selectEntry: (xrayImageId: string | null) => void;
+  /** True when the row's assignee already submitted an answer (see `answeredCases.ts`): replacing it would strand that answer. */
+  isAnswered: (entry: DistributionEntry) => boolean;
 };
 
 /**
@@ -71,7 +73,7 @@ export function useReplacementFlow(input: ReplacementFlowInput) {
   const {
     directoryHandle, username, role, selMonth, canRequestReplacement,
     sampleMaster, allEntries, pendingReplacementIds, stageMappings,
-    setSampleMaster, setAllEntries, setStatusMsg, folderForRow, loadData, selectEntry,
+    setSampleMaster, setAllEntries, setStatusMsg, folderForRow, loadData, selectEntry, isAnswered,
   } = input;
   const [replacementDialog, setReplacementDialog] = useState<ReplacementDialogState>(null);
   const [replacementError, setReplacementError] = useState<string | null>(null);
@@ -117,6 +119,7 @@ export function useReplacementFlow(input: ReplacementFlowInput) {
     if (!canRequestReplacement) { setStatusMsg({ type: "error", text: "لا تملك صلاحية طلب الاستبدال، أو أن مساحة العمل للقراءة فقط." }); return; }
     // pendingReplacementIds, not entry.status — see canOpenReplacementDialog's doc comment.
     if (pendingReplacementIds.has(entry.xrayImageId)) { setStatusMsg({ type: "error", text: "يوجد طلب استبدال قيد الموافقة لهذه العينة بالفعل." }); return; }
+    if (isAnswered(entry)) { setStatusMsg({ type: "error", text: getLabels().ew_request_blocked_answered.replace("{ids}", entry.xrayImageId) }); return; }
     if (!selMonth) return;
     // Design B step 3: on the mirror fast path `loadData` reads neither
     // `sample.master.json` nor the workspace-wide derivation, so both are

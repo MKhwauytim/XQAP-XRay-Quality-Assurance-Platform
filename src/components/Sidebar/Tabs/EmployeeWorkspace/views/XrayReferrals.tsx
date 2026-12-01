@@ -48,6 +48,7 @@ import type { DistributionEntry } from "../../../../../data/distribution/distrib
 import { submitReassignmentRequests } from "../../../../../data/referral/submitReassignment";
 import { assignUndistributedCases } from "../../../../../data/referral/assignUndistributed";
 import { isReassignEligible } from "../../../../../data/referral/planReassignment";
+import { submittedCaseIds } from "./XrayReferrals/answeredCases";
 import { appendWorkspaceAction, recordAction } from "../../../../../data/audit/actionLog";
 import type { ReplacementIndexRow } from "../../../../../data/population/replacementIndexTypes";
 import type { StageAliasMappings } from "../../../../../data/population/populationConfig";
@@ -1623,6 +1624,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
     directoryHandle, username, role, selMonth, canRequestReplacement, sampleMaster, allEntries,
     pendingReplacementIds, stageMappings, setSampleMaster, setAllEntries, setStatusMsg,
     folderForRow, loadData, selectEntry,
+    isAnswered: (entry) => submittedCaseIds([entry.xrayImageId], () => entry.assignedTo, answersMap).length > 0,
   });
 
   // ── Selection helpers ──────────────────────────────────────────────────────
@@ -1644,6 +1646,11 @@ export default function XrayReferrals({ directoryHandle }: Props) {
       return;
     }
     if (!reassignModal || !selMonth) return;
+    const answeredIds = submittedCaseIds(reassignModal.xrayImageIds, (id) => entriesById.get(id)?.assignedTo, answersMap);
+    if (answeredIds.length > 0) {
+      setReassignError(getLabels().ew_request_blocked_answered.replace("{ids}", answeredIds.join("، ")));
+      return;
+    }
     setReassignBusy(true);
     setReassignError(null);
     try {
