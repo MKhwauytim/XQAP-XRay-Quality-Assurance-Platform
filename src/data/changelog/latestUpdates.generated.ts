@@ -5,6 +5,13 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v163.2",
+    "date": "2026-12-01",
+    "bucket": "fix",
+    "scope": "answers",
+    "title": "rotate away from a segment name the share refuses to create, instead of failing every save on it"
+  },
+  {
     "version": "v163.1",
     "date": "2026-12-01",
     "bucket": "fix",
@@ -66,12 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "feature",
     "scope": "reports, results, exports",
     "title": "strategic indicator follow-up page, all-months results, and a case type column"
-  },
-  {
-    "version": "v160.7",
-    "date": "2026-11-11",
-    "bucket": "feature",
-    "scope": "population browse",
-    "title": "add the filtered rows to the month's sample and split them between chosen employees"
   }
 ];
