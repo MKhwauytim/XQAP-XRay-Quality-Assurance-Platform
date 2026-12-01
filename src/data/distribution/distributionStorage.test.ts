@@ -641,7 +641,33 @@ describe("fold-checkpoint persistence (perf: O(new events) instead of O(all even
     // The constant is the versioned contract every workspace's stored caches
     // are stamped against, so pin it: changing it is a deliberate, documented
     // act (one refold per month per workspace on first load), never a drive-by.
-    expect(DERIVE_VERSION).toBe(5);
+    expect(DERIVE_VERSION).toBe(6);
+  });
+
+  it("cannot survive the v5 -> v6 bump: a cache an older copy left behind refolds (v163.0 replacement revert)", async () => {
+    // A pre-v163.0 copy drops the version-2 revert events yet can persist a
+    // snapshot whose event set names them. Serving it would show a reverted
+    // case as still retired, so a v5 artifact must refold.
+    const root = await makeRoot();
+    const month = "5-May-2026";
+    const rows = [makeRow("A1"), makeRow("B2")];
+    __clearDeriveMemoForTests();
+    await appendDistributionEvents(root, month, [
+      buildAssignEvent({ xrayImageId: "A1", assignedTo: "alice", eventBy: "admin" }),
+      buildAssignEvent({ xrayImageId: "B2", assignedTo: "bob", eventBy: "admin" }),
+    ]);
+    await loadOrDeriveDistributionCurrent(root, month, rows, { awaitCachePersist: true });
+
+    const dir = await getSampleMainDir(root, month, true);
+    const cache = ((await safeReadJson<DistributionCurrentData>(dir, "distribution.current.json")) as { value: DistributionCurrentData }).value;
+    await safeWriteJson(dir, "distribution.current.json", { ...cache, deriveVersion: 5, totalPending: 999 });
+    const sidecar = ((await safeReadJson<Record<string, unknown>>(dir, DISTRIBUTION_CHECKPOINT_FILE)) as { value: Record<string, unknown> }).value;
+    await safeWriteJson(dir, DISTRIBUTION_CHECKPOINT_FILE, { ...sidecar, deriveVersion: 5 });
+    __clearDeriveMemoForTests();
+
+    const reloaded = await loadOrDeriveDistributionCurrent(root, month, rows);
+    expect(reloaded?.deriveVersion).toBe(DERIVE_VERSION);
+    expect(reloaded?.totalPending).toBe(2);
   });
 });
 

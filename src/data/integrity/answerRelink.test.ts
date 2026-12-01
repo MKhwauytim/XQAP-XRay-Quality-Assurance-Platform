@@ -12,7 +12,8 @@ import { closeMonth, invalidateMonthLockCache } from "../population/monthLock";
 import type { MonthManifestData } from "../population/monthTypes";
 import { getPopulationMonthDir } from "../workspace/workspacePaths";
 import { safeWriteJson } from "../storage/safeWrite";
-import { saveSampleMaster } from "../sampling/sampleStorage";
+import { liveSampleRows, loadSampleMaster, saveSampleMaster } from "../sampling/sampleStorage";
+import { executeReplacement } from "../distribution/replacement";
 import type { SampleMasterData } from "../sampling/sampleTypes";
 import { appendDistributionEvents, loadDistributionLog } from "../distribution/distributionStorage";
 import { buildAssignEvent, buildReassignEvent, deriveCurrentDistribution } from "../distribution/distributionLog";
@@ -35,8 +36,8 @@ function answer(id: string, by: string, status: ItemAnswer["status"] = "submitte
   };
 }
 
-function entry(id: string, assignedTo: string, status: DistributionEntry["status"] = "pending"): DistributionEntry {
-  return { xrayImageId: id, assignedTo, status } as unknown as DistributionEntry;
+function entry(id: string, assignedTo: string, status: DistributionEntry["status"] = "pending", replacedById?: string): DistributionEntry {
+  return { xrayImageId: id, assignedTo, status, replacedById: replacedById ?? null } as unknown as DistributionEntry;
 }
 
 function file(username: string, items: ItemAnswer[], unreadable = false): EmployeeAnswerFile {
@@ -55,11 +56,11 @@ describe("planAnswerRelink", () => {
       [entry("A1", "emp1"), entry("A2", "emp2")],
       [file("emp1", [answer("A1", "emp1")]), file("emp2", [])]
     );
-    expect(plan).toEqual({ relink: [], skipped: [] });
+    expect(plan).toEqual({ relink: [], restore: [], skipped: [] });
   });
 
   it("matches the assignee case-insensitively", () => {
-    expect(planAnswerRelink([entry("A1", "emp1")], [file("Emp1", [answer("A1", "Emp1")])])).toEqual({ relink: [], skipped: [] });
+    expect(planAnswerRelink([entry("A1", "emp1")], [file("Emp1", [answer("A1", "Emp1")])])).toEqual({ relink: [], restore: [], skipped: [] });
   });
 
   it.each([
@@ -72,6 +73,34 @@ describe("planAnswerRelink", () => {
   ] as const)("skips with %s", (reason, entries, files) => {
     const plan = planAnswerRelink([...entries], [...files]);
     expect(plan.relink).toEqual([]);
+    expect(plan.skipped.map((skip) => skip.reason)).toEqual([reason]);
+  });
+});
+
+describe("planAnswerRelink — a case replaced after its assignee answered it (v163.0)", () => {
+  const replaced = entry("X", "emp1", "replaced", "Y");
+
+  it("restores the original and withdraws its untouched replacement", () => {
+    const plan = planAnswerRelink([replaced, entry("Y", "emp1")], [file("emp1", [answer("X", "emp1")])]);
+    expect(plan.restore).toEqual([{ xrayImageId: "X", assignee: "emp1", replacementId: "Y" }]);
+    expect(plan.relink).toEqual([]);
+    expect(plan.skipped).toEqual([]);
+  });
+
+  it("ignores a replaced case whose assignee only left a draft", () => {
+    expect(planAnswerRelink([replaced, entry("Y", "emp1")], [file("emp1", [answer("X", "emp1", "draft")])]))
+      .toEqual({ relink: [], restore: [], skipped: [] });
+  });
+
+  it.each([
+    ["replacement-answered", [replaced, entry("Y", "emp1")], [file("emp1", [answer("X", "emp1"), answer("Y", "emp1", "draft")])]],
+    ["replacement-answered", [replaced, entry("Y", "emp2")], [file("emp1", [answer("X", "emp1")]), file("emp2", [answer("Y", "emp2")])]],
+    ["replacement-not-pending", [replaced, entry("Y", "emp1", "completed")], [file("emp1", [answer("X", "emp1")])]],
+    ["replacement-not-pending", [replaced], [file("emp1", [answer("X", "emp1")])]],
+    ["answers-unverifiable", [replaced, entry("Y", "emp2")], [file("emp1", [answer("X", "emp1")]), file("emp2", [], true)]],
+  ] as const)("reports %s and touches nothing", (reason, entries, files) => {
+    const plan = planAnswerRelink([...entries], [...files]);
+    expect(plan.restore).toEqual([]);
     expect(plan.skipped.map((skip) => skip.reason)).toEqual([reason]);
   });
 });
@@ -110,6 +139,41 @@ describe("applyAnswerRelink", () => {
     const before = (await loadDistributionLog(root, MONTH)).events.length;
     const second = await applyAnswerRelink(root, MONTH, "admin");
     expect(second.ok && second.relinked).toEqual([]);
+    expect((await loadDistributionLog(root, MONTH)).events.length).toBe(before);
+  });
+
+  it("restores a case replaced after it was answered: the answer shows again and the replacement is withdrawn, once", async () => {
+    const root = createMemoryDirectory("restore") as DirectoryHandleLike;
+    await saveSampleMaster(root, MONTH, {
+      rngSeed: "s", totalRequested: 2, totalActual: 2, certScanRequested: 0, nonCertScanRequested: 0,
+      certScanActual: 0, nonCertScanActual: 2, portAllocations: [], stageAllocations: [],
+      drawnAt: new Date().toISOString(), drawnBy: "admin", rows: [row("X"), row("K")],
+    } as SampleMasterData);
+    await appendDistributionEvents(root, MONTH, [
+      buildAssignEvent({ xrayImageId: "X", assignedTo: "emp1", eventBy: "admin" }),
+      buildAssignEvent({ xrayImageId: "K", assignedTo: "emp1", eventBy: "admin" }),
+    ]);
+    expect((await upsertItemAnswer(root, MONTH, "emp1", answer("X", "emp1"))).ok).toBe(true);
+    const fold = async () => {
+      const sample = await loadSampleMaster(root, MONTH);
+      return new Map(deriveCurrentDistribution(await loadDistributionLog(root, MONTH), sample!.rows).entries.map((e) => [e.xrayImageId, e]));
+    };
+    const replaced = await executeReplacement({
+      directoryHandle: root, monthFolderName: MONTH, deadEntry: (await fold()).get("X")!,
+      replacementRow: row("Y"), reason: "r", eventBy: "sup1",
+    });
+    expect(replaced.ok).toBe(true);
+
+    const first = await applyAnswerRelink(root, MONTH, "admin");
+    expect(first.ok && first.restored.map((c) => c.xrayImageId)).toEqual(["X"]);
+    const entries = await fold();
+    expect(entries.get("X")).toMatchObject({ status: "pending", assignedTo: "emp1" });
+    expect(entries.get("Y")).toMatchObject({ status: "replaced", replacedById: "X" });
+    expect(liveSampleRows(await loadSampleMaster(root, MONTH)).map((r) => r.xrayImageId)).toEqual(["X", "K"]);
+
+    const before = (await loadDistributionLog(root, MONTH)).events.length;
+    const second = await applyAnswerRelink(root, MONTH, "admin");
+    expect(second.ok && second.restored).toEqual([]);
     expect((await loadDistributionLog(root, MONTH)).events.length).toBe(before);
   });
 

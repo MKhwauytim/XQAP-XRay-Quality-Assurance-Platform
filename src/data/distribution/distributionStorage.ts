@@ -84,6 +84,7 @@ export const ADMIN_EDIT_DISTRIBUTION_EVENT_TYPES: ReadonlySet<DistributionEventT
   "replaced",
   "reassigned",
   "reopened",
+  "replacement-reverted",
 ]);
 
 export type DistributionWriteProgress =

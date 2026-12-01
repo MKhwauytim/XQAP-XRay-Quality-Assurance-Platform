@@ -579,7 +579,7 @@ export const DEFAULT_LABELS = {
   // Referral approval idempotency (Tier-1 Item C)
   msg_request_already_reviewed: "تمت مراجعة هذا الطلب مسبقاً — تم تحديث القائمة.",
   answer_relink_title: "ربط الإجابات بحالاتها",
-  answer_relink_hint: "يبحث عن حالات أجاب عليها موظف ثم نُقلت إلى غيره (إحالة معتمدة أو إعادة إسناد)، فظهرت «غير مفحوصة» رغم أن الإجابة محفوظة. الإصلاح يعيد كل حالة إلى من أجاب عليها دون نسخ أو تعديل أي إجابة. الحالات غير المحسومة تُعرض فقط ولا تُمس.",
+  answer_relink_hint: "يبحث عن حالات أجاب عليها موظف ثم نُقلت إلى غيره (إحالة معتمدة أو إعادة إسناد) أو استُبدلت، فظهرت «غير مفحوصة» رغم أن الإجابة محفوظة. الإصلاح يعيد كل حالة منقولة إلى من أجاب عليها، ويستعيد كل حالة مستبدلة ويسحب بديلتها ما دام أحد لم يبدأ فحص البديلة. لا تُنسخ ولا تُعدَّل أي إجابة. الحالات غير المحسومة تُعرض فقط ولا تُمس.",
   answer_relink_none: "لا توجد إجابات منفصلة عن حالاتها في هذا الشهر.",
   answer_relink_col_case: "الحالة",
   answer_relink_col_answered_by: "أجاب عليها",
@@ -588,7 +588,7 @@ export const DEFAULT_LABELS = {
   answer_relink_action_return: "تُعاد إلى {to}",
   answer_relink_apply_btn: "ربط {count} حالة",
   answer_relink_confirm_title: "ربط الإجابات بحالاتها",
-  answer_relink_confirm_body: "ستُعاد {count} حالة إلى الموظف الذي أجاب عليها، وتُحذف من قائمة من أُسندت إليه بعد ذلك. لن تُنسخ أو تُعدَّل أي إجابة. هل تريد المتابعة؟",
+  answer_relink_confirm_body: "ستُعاد {count} حالة إلى الموظف الذي أجاب عليها: المنقولة تُحذف من قائمة من أُسندت إليه بعد ذلك، والمستبدلة تُستعاد وتُسحب بديلتها من قائمة الموظف. لن تُنسخ أو تُعدَّل أي إجابة. هل تريد المتابعة؟",
   answer_relink_done: "تم ربط {count} حالة بإجاباتها.",
   answer_relink_failed: "تعذر ربط الإجابات: {error}",
   answer_relink_skip_assignee_answered: "لم تُمس — أجاب عليها الموظف الحالي أيضًا",
@@ -597,6 +597,10 @@ export const DEFAULT_LABELS = {
   answer_relink_skip_replaced: "لم تُمس — استُبدلت الحالة بعد الإجابة عليها",
   answer_relink_skip_completed: "لم تُمس — الحالة مغلقة",
   answer_relink_skip_unverifiable: "لم تُمس — تعذّرت قراءة إجابات الموظف الحالي",
+  answer_relink_skip_replacement_answered: "لم تُمس — استُبدلت بعد الإجابة عليها، والحالة البديلة بدأ فحصها أو أُجيب عليها",
+  answer_relink_skip_replacement_not_pending: "لم تُمس — استُبدلت بعد الإجابة عليها، والحالة البديلة لم تعد قيد الفحص",
+  answer_restore_action: "تُستعاد بإجابتها، وتُسحب البديلة {replacement}",
+  answer_restore_event_note: "استعادة حالة استُبدلت بعد الإجابة عليها ({case})، وسحب البديلة ({replacement}) — إصلاح ربط الإجابات",
   answer_relink_no_sample: "لا توجد عينة لهذا الشهر.",
   answer_relink_event_note: "إرجاع حالة مُجاب عليها إلى من أجاب عليها (من {from} إلى {to}) — إصلاح ربط الإجابات",
   msg_approval_denied: "لا تملك صلاحية {action}.",
@@ -1040,6 +1044,7 @@ export const DEFAULT_LABELS = {
   app_restore_interrupted_warning:
     "تحذير: يبدو أن عملية استعادة نسخة احتياطية بدأها \"{startedBy}\" بتاريخ {startedAt} لم تكتمل. قد تكون بيانات مساحة العمل غير متطابقة — يُرجى إعادة تنفيذ الاستعادة من نفس النسخة الاحتياطية قبل متابعة العمل.",
   // Placeholders: {running} = this copy's version, {min} = the workspace minimum.
+  app_version_badge: "الإصدار {version}",
   app_outdated_banner:
     "نسخة التطبيق المفتوحة (v{running}) أقدم من الحد الأدنى المعتمد (v{min}). أغلق هذه النسخة وافتح ملف التطبيق المشترك المحدَّث؛ لن تُحفظ أي تغييرات من هذه النسخة.",
   app_outdated_banner_exempt:
@@ -2343,6 +2348,9 @@ export const DEFAULT_LABELS = {
   answer_save_unverified_queued: "كُتبت الإجابة لكن تعذّر التأكد من وصولها إلى المجلد المشترك. حُفظت في هذا المتصفح وستُعاد المحاولة تلقائيًا.",
   ew_unsent_tile_label:        "لم تُرسل بعد",
   ew_unsent_tile_title:        "إجابات محفوظة في هذا المتصفح ولم تصل بعد إلى المجلد المشترك، فلا يراها المشرف ولا تُحسب مكتملة حتى تُرسل.",
+  ew_request_blocked_answered: "لا يمكن طلب إحالة أو استبدال لحالة سبق تقديم إجابتها، لأن الإجابة ستبقى باسم الموظف الحالي وتظهر الحالة «غير مفحوصة». أعد فتح الإجابة أولاً: {ids}",
+  ew_answer_blocked_replaced: "لا يمكن تقديم إجابة لهذه الحالة — استُبدلت وخرجت من العينة، فلن تظهر إجابتها لأحد. افحص الحالة البديلة بدلاً منها.",
+  ew_answer_blocked_pending_request: "لا يمكن تقديم إجابة لهذه الحالة — عليها طلب إحالة أو استبدال منك بانتظار قرار المشرف. إن أردت فحصها بنفسك فاطلب من المشرف رفض الطلب أولاً.",
   ew_answers_partial_load:     "تعذر قراءة إجابات: {users}. عُرضت بقية البيانات، وقد تظهر عينات هؤلاء الموظفين دون إجاباتها. أبلغ مسؤول النظام.",
 
   // ── Ad-hoc import — historical (already-answered) study back-fill ──────────

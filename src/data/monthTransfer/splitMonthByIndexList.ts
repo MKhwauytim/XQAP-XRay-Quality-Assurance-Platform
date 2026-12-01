@@ -198,7 +198,8 @@ async function lastAssignees(directoryHandle: DirectoryHandleLike, month: string
   for (const event of log?.events ?? []) {
     const prev = latest.get(event.xrayImageId);
     if (prev && event.eventAt < prev.at) continue;
-    if (event.eventType === "assigned" || event.eventType === "reassigned") {
+    // A reverted replacement hands the image back to the assignee it names.
+    if (event.eventType === "assigned" || event.eventType === "reassigned" || event.eventType === "replacement-reverted") {
       latest.set(event.xrayImageId, { at: event.eventAt, user: event.reassignedTo ?? event.assignedTo ?? null });
     } else if (event.eventType === "replaced") {
       // A replaced image left the sample; nobody owns it any more.

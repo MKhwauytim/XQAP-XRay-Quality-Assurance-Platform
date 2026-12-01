@@ -7,7 +7,9 @@ export type DistributionEventType =
   | "replaced"
   | "reassigned"
   | "reopen-requested"
-  | "reopened";
+  | "reopened"
+  /** Undoes an approved replacement on its ORIGINAL (see `buildReplacementRevertEvents`). */
+  | "replacement-reverted";
 
 export type DistributionEvent = {
   eventId: string;
