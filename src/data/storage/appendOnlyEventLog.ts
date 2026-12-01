@@ -920,11 +920,17 @@ export const SEGMENT_REPLACE_BLOCKED_RETRY_DELAYS_MS = [20, 200, 1000, 3000] as 
 /** Which step inside one write attempt threw — for diagnostics only. */
 type SegmentWriteStep = "getFileHandle" | "createWritable" | "write" | "close";
 
-/** A write attempt that exhausted `SEGMENT_REPLACE_BLOCKED_RETRY_DELAYS_MS` on a blocked-replace error. */
+/**
+ * A write attempt the share refused on THIS file name, and that the caller may
+ * rotate away from: either a blocked replace that exhausted
+ * `SEGMENT_REPLACE_BLOCKED_RETRY_DELAYS_MS`, or a `NotFoundError` that outlived
+ * the patient ladder even with `create: true`.
+ */
 type BlockedSegmentWrite = {
   step: SegmentWriteStep;
   attempts: number;
   error: unknown;
+  reason: "blocked-replace" | "not-found";
 };
 
 /**
@@ -933,9 +939,14 @@ type BlockedSegmentWrite = {
  * failed:
  *
  * - `NotFoundError` — unrelated to a blocked REPLACE (that always means the
- *   target already existed); keeps the existing patient
- *   `VERIFY_READBACK_RETRY_DELAYS_MS` ladder and existing exhaustion handling
- *   (`logExhaustedNotFound`, then rethrow) untouched.
+ *   target already existed); keeps the patient `VERIFY_READBACK_RETRY_DELAYS_MS`
+ *   ladder. Once exhausted it is logged (`logExhaustedNotFound`) and RETURNED
+ *   as `reason: "not-found"` so the caller can rotate. A `create: true` open
+ *   that still reports NotFound after ~11 s is a NAME the share will not hand
+ *   out (a delete-pending or quarantined entry), not a passing flake: the
+ *   2026-10-18..20 field log shows one employee's stable answer chain failing
+ *   2,797 saves in a row on the same name, across reloads, while the queued
+ *   answers sat green on their screen and absent from everyone else's.
  * - `InvalidStateError` / `NoModificationAllowedError` — these are the two
  *   shapes Chromium actually raises for a REFUSED REPLACE at the `write`/
  *   `close` step (see `writeSegmentOnce`'s and the module's own evidence-doc
@@ -1002,9 +1013,9 @@ async function writeSegmentOnce(
         }
         if (isNotFoundError(error)) {
           await logExhaustedNotFound(diagnostics.writeContext, eventsDir, fileName, attempt + 1, error);
-        } else {
-          logError(diagnostics.writeContext, error);
+          return { step, attempts: attempt + 1, error, reason: "not-found" };
         }
+        logError(diagnostics.writeContext, error);
         throw error;
       }
       // R8(b): only the two shapes Chromium actually raises for a REFUSED
@@ -1021,7 +1032,7 @@ async function writeSegmentOnce(
             continue;
           }
         }
-        return { step, attempts: attempt + 1, error };
+        return { step, attempts: attempt + 1, error, reason: "blocked-replace" };
       }
       throw error;
     }
@@ -1474,7 +1485,11 @@ export async function appendEventSegment<TEvent>(
     // `SEGMENT_REPLACE_BLOCKED_RETRY_DELAYS_MS` ladder — i.e. the share is
     // refusing to replace THIS file specifically. At most one rotation happens
     // here per call: `rotatedForBlockedReplace` bounds the loop, so a second
-    // blocked target rethrows instead of rotating forever.
+    // blocked target rethrows instead of rotating forever. A NotFoundError that
+    // exhausts the write ladder takes this same single, bounded rotation (see
+    // `BlockedSegmentWrite.reason`): the refused name is left untouched and the
+    // batch lands in `seq + 1`, which later appends — and, after a reload, the
+    // discovery listing — pick up as the chain's head.
     let rotatedForBlockedReplace = false;
     for (;;) {
       const blocked = await writeSegmentOnce(
@@ -1486,7 +1501,11 @@ export async function appendEventSegment<TEvent>(
       );
       if (!blocked) break;
 
-      logBlockedSegmentReplace(diagnostics.writeContext, blocked, fileName);
+      // A not-found refusal was already logged, with its directory probe, by
+      // `logExhaustedNotFound` inside `writeSegmentOnce`.
+      if (blocked.reason === "blocked-replace") {
+        logBlockedSegmentReplace(diagnostics.writeContext, blocked, fileName);
+      }
 
       // `MoveFileEx` is atomic, so in the overwhelming case this reads false —
       // but a re-read here is what "verify by re-reading size/tail before

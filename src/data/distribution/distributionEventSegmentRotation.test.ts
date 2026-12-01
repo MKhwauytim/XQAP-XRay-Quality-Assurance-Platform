@@ -235,6 +235,8 @@ describe("segment rotation — reader offsets", () => {
 });
 
 describe("segment rotation — crash and resume", () => {
+  // 40 s: the failing append spends two patient ~11 s ladders — the rotation
+  // target, then the one hop a refused name earns.
   it("loses no events and writes none twice when the rotation write fails outright", async () => {
     const root = createMemoryDirectory("root");
     // Four events fill seg 0 (~210 KB each); the fifth is the one that rotates.
@@ -245,17 +247,16 @@ describe("segment rotation — crash and resume", () => {
     expect(await segmentNames(root)).toEqual([distributionEventSegmentFileName(DEVICE, "s1")]);
     const sealedBefore = await readSegmentText(root, distributionEventSegmentFileName(DEVICE, "s1"));
 
-    // The rotation target refuses to be created, permanently — the closest
-    // deterministic stand-in for a process dying at the moment of rotation.
-    setSimulatedFaults(root, [
-      {
-        operation: "getFileHandle",
-        name: distributionEventSegmentFileName(DEVICE, "s1", 1),
-        create: true,
-        errorName: "NotFoundError",
-        times: Number.POSITIVE_INFINITY,
-      },
-    ]);
+    // The rotation target AND the one rotation hop a refused name earns both
+    // refuse to be created, permanently — the closest deterministic stand-in
+    // for a process dying at the moment of rotation.
+    setSimulatedFaults(root, [1, 2].map((seq) => ({
+      operation: "getFileHandle" as const,
+      name: distributionEventSegmentFileName(DEVICE, "s1", seq),
+      create: true,
+      errorName: "NotFoundError",
+      times: Number.POSITIVE_INFINITY,
+    })));
     await expect(
       appendDistributionEventSegment(root, [bigEvent("IMG-CRASH")], writer("s1"))
     ).rejects.toMatchObject({ name: "NotFoundError" });
@@ -269,7 +270,7 @@ describe("segment rotation — crash and resume", () => {
     const events = await loadDistributionEventSegments(root);
     expect(events).toHaveLength(5);
     expect(new Set(events.map((event) => event.eventId)).size).toBe(5);
-  });
+  }, 40_000);
 
   it("resumes in the right segment after the writer loses its in-memory position", async () => {
     const root = createMemoryDirectory("root");
