@@ -5,6 +5,13 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v163.1",
+    "date": "2026-12-01",
+    "bucket": "fix",
+    "scope": "answers",
+    "title": "refuse an answer on a retired (replaced) case"
+  },
+  {
     "version": "v163.0",
     "date": "2026-12-01",
     "bucket": "fix",
@@ -66,12 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "feature",
     "scope": "population browse",
     "title": "add the filtered rows to the month's sample and split them between chosen employees"
-  },
-  {
-    "version": "v160.6",
-    "date": "2026-11-11",
-    "bucket": "fix",
-    "scope": "exceptional cases",
-    "title": "show the operator's image id in reports, exports and screens"
   }
 ];
