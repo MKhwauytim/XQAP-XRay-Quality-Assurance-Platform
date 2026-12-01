@@ -462,11 +462,17 @@ export function createSaveAnswerHandler(deps: {
   /** Marks (`true`) or clears (`false`) a row as submitted on this device but
    *  not yet on the share, so its badge reads «قيد الحفظ» instead of «مكتملة». */
   markUnsynced?: (key: string, unsynced: boolean) => void;
+  /** True when THIS user has a transfer/replacement request on the case still
+   *  awaiting a decision. Approving it moves or retires the case, and an answer
+   *  submitted meanwhile stays filed under this user — invisible to everyone
+   *  else, and unseen by the approval's own answered check while it is still
+   *  in this browser's outbox (field report 2026-12-01). */
+  hasOwnPendingRequest?: (xrayImageId: string) => boolean;
 }) {
   const {
     directoryHandle, username, role, activeTpl, selMonth,
     canSubmitAnswers, canAnswerOnBehalf, setAnswers, setStatusMsg,
-    ownBroadcastRef, setDirtyEntryId, recordLocalSubmission, markUnsynced,
+    ownBroadcastRef, setDirtyEntryId, recordLocalSubmission, markUnsynced, hasOwnPendingRequest,
   } = deps;
   return async function handleSave(
     entry: DistributionEntry, ans: FieldAnswer[]
@@ -483,6 +489,11 @@ export function createSaveAnswerHandler(deps: {
     // (resolvePanelAuthoring), but a stale panel must not be able to write.
     if (forUser !== username && !canAnswerOnBehalf) {
       const text = getLabels().msg_answer_on_behalf_denied;
+      setStatusMsg({ type: "error", text });
+      return { ok: false, message: text };
+    }
+    if (forUser === username && hasOwnPendingRequest?.(xrayImageId)) {
+      const text = getLabels().ew_answer_blocked_pending_request;
       setStatusMsg({ type: "error", text });
       return { ok: false, message: text };
     }
@@ -1580,6 +1591,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
     directoryHandle, username, role, activeTpl, selMonth,
     canSubmitAnswers, canAnswerOnBehalf, setAnswers, setStatusMsg,
     ownBroadcastRef: ownAnswerBroadcastRef, setDirtyEntryId, recordLocalSubmission: localSubmissions.record, markUnsynced,
+    hasOwnPendingRequest: (id) => pendingReferralIds.has(id) || pendingReplacementIds.has(id),
   });
 
   // Both reopen handlers live at module scope (createReopenHandlers, above) to

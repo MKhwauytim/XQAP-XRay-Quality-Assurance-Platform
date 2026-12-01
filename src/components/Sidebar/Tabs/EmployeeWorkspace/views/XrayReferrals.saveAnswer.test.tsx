@@ -37,7 +37,7 @@ vi.mock("../../../../../data/answers/answerDraftStore", async (orig) => ({
 
 import { createSaveAnswerHandler } from "./XrayReferrals";
 
-function setup(assignedTo = "alice") {
+function setup(assignedTo = "alice", pendingRequestIds: string[] = []) {
   const setAnswers = vi.fn();
   const setStatusMsg = vi.fn();
   const handler = createSaveAnswerHandler({
@@ -53,6 +53,7 @@ function setup(assignedTo = "alice") {
     ownBroadcastRef: { current: false },
     setDirtyEntryId: vi.fn(),
     recordLocalSubmission: vi.fn(),
+    hasOwnPendingRequest: (id: string) => pendingRequestIds.includes(id),
   });
   const entry = { xrayImageId: "img1", assignedTo } as unknown as DistributionEntry;
   return { handler, entry, setAnswers, setStatusMsg };
@@ -105,5 +106,33 @@ describe("createSaveAnswerHandler local-first", () => {
     expect(m.submitAnswerLocalFirst).not.toHaveBeenCalled();
     expect(m.upsertItemAnswerOnBehalf).toHaveBeenCalledTimes(1);
     expect(m.upsertItemAnswer).not.toHaveBeenCalled();
+  });
+});
+
+describe("createSaveAnswerHandler with a pending transfer/replacement request", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    m.getAnswerSubmitMode.mockReturnValue("outbox");
+    m.submitAnswerLocalFirst.mockResolvedValue({ stored: true });
+    m.upsertItemAnswer.mockResolvedValue({ ok: true });
+  });
+
+  // Field report 2026-12-01: the employee filed a request, answered the case while it
+  // waited, and the approval then moved or retired the case away from the answer.
+  it("refuses a self-submission and writes nothing, locally or on the share", async () => {
+    const { handler, entry, setAnswers, setStatusMsg } = setup("alice", ["img1"]);
+    const out = await handler(entry, []);
+    const text = getLabels().ew_answer_blocked_pending_request;
+    expect(out).toEqual({ ok: false, message: text });
+    expect(setStatusMsg).toHaveBeenCalledWith({ type: "error", text });
+    expect(m.submitAnswerLocalFirst).not.toHaveBeenCalled();
+    expect(m.upsertItemAnswer).not.toHaveBeenCalled();
+    expect(setAnswers).not.toHaveBeenCalled();
+  });
+
+  it("still saves a case with no pending request", async () => {
+    const { handler, entry } = setup("alice", ["other"]);
+    expect(await handler(entry, [])).toEqual({ ok: true });
+    expect(m.submitAnswerLocalFirst).toHaveBeenCalledTimes(1);
   });
 });
