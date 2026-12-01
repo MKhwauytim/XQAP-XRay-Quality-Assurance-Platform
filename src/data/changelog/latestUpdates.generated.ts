@@ -5,6 +5,13 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v162.3",
+    "date": "2026-12-01",
+    "bucket": "fix",
+    "scope": "referrals",
+    "title": "refuse a transfer/replacement request on a case its owner already answered, including answers still in the outbox"
+  },
+  {
     "version": "v162.2",
     "date": "2026-12-01",
     "bucket": "feature",
@@ -66,12 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "enhancement",
     "scope": "port report",
     "title": "v160.20 accuracy groups built from the other ports' answers, the selected port's staff in their own panel"
-  },
-  {
-    "version": "v160.19",
-    "date": "2026-11-10",
-    "bucket": "feature",
-    "scope": "port tool",
-    "title": "v160.19 processed-data Excel (population and samples by quarter, by month above 1M rows, index and dashboards); 2025 result columns exchanged with their codes"
   }
 ];
