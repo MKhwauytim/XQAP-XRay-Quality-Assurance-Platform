@@ -458,17 +458,16 @@ describe("rotation preserves every event exactly once", () => {
     expect(await segmentNames(dir)).toEqual([name(0)]);
     const sealedBefore = await readSegmentText(dir, name(0));
 
-    // The rotation target refuses to be created, permanently — the closest
-    // deterministic stand-in for a process dying at the moment of rotation.
-    setSimulatedFaults(dir, [
-      {
-        operation: "getFileHandle",
-        name: name(1),
-        create: true,
-        errorName: "NotFoundError",
-        times: Number.POSITIVE_INFINITY,
-      },
-    ]);
+    // The rotation target AND the one rotation hop a refused name earns both
+    // refuse to be created, permanently — the closest deterministic stand-in
+    // for a process dying at the moment of rotation.
+    setSimulatedFaults(dir, [1, 2].map((seq) => ({
+      operation: "getFileHandle" as const,
+      name: name(seq),
+      create: true,
+      errorName: "NotFoundError",
+      times: Number.POSITIVE_INFINITY,
+    })));
     await withCapturedSleeps(async () => {
       await expect(
         appendEventSegment(dir, [bigEvent("CRASH")], WRITER, TEST_LOG)

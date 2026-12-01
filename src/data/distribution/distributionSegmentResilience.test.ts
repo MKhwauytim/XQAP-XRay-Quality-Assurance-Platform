@@ -194,10 +194,9 @@ describe("a stale directory handle gets one re-resolve", () => {
           operation: "createWritable",
           nameSuffix: ".ndjson",
           errorName: "NotFoundError",
-          // Exhausts the patient ladder (9 attempts) once, then succeeds — the
-          // shape of a handle that went stale on an idle SMB disconnect and
-          // works again once re-resolved.
-          times: 9,
+          // Every name keeps failing until the handle is re-resolved — the
+          // shape of a handle that went stale on an idle SMB disconnect.
+          times: Number.POSITIVE_INFINITY,
         },
       ],
     });
@@ -208,6 +207,7 @@ describe("a stale directory handle gets one re-resolve", () => {
         writer: writer(),
         reopenDir: async () => {
           reopened += 1;
+          clearSimulatedFaults(root);
           return root;
         },
       })
