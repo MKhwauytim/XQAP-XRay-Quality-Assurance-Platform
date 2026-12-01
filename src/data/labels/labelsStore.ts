@@ -1040,6 +1040,7 @@ export const DEFAULT_LABELS = {
   app_restore_interrupted_warning:
     "تحذير: يبدو أن عملية استعادة نسخة احتياطية بدأها \"{startedBy}\" بتاريخ {startedAt} لم تكتمل. قد تكون بيانات مساحة العمل غير متطابقة — يُرجى إعادة تنفيذ الاستعادة من نفس النسخة الاحتياطية قبل متابعة العمل.",
   // Placeholders: {running} = this copy's version, {min} = the workspace minimum.
+  app_version_badge: "الإصدار {version}",
   app_outdated_banner:
     "نسخة التطبيق المفتوحة (v{running}) أقدم من الحد الأدنى المعتمد (v{min}). أغلق هذه النسخة وافتح ملف التطبيق المشترك المحدَّث؛ لن تُحفظ أي تغييرات من هذه النسخة.",
   app_outdated_banner_exempt:

@@ -5,6 +5,20 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v162.2",
+    "date": "2026-12-01",
+    "bucket": "feature",
+    "scope": "ui",
+    "title": "show the running app version in the bottom-left corner of every screen"
+  },
+  {
+    "version": "v162.1",
+    "date": "2026-12-01",
+    "bucket": "fix",
+    "scope": "answers",
+    "title": "block answering a case while your own transfer/replacement request on it is pending"
+  },
+  {
     "version": "v162.0",
     "date": "2026-11-29",
     "bucket": "feature",
@@ -59,19 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "feature",
     "scope": "port tool",
     "title": "v160.19 processed-data Excel (population and samples by quarter, by month above 1M rows, index and dashboards); 2025 result columns exchanged with their codes"
-  },
-  {
-    "version": "v160.18",
-    "date": "2026-11-10",
-    "bucket": "fix",
-    "scope": "port report",
-    "title": "v160.18 2025 population sheets read with level-1 and level-2 employees exchanged back"
-  },
-  {
-    "version": "v160.17",
-    "date": "2026-11-10",
-    "bucket": "fix",
-    "scope": "port report",
-    "title": "v160.17 overall cases per employee from the two levels, median-based workload tiers, study employee codes completed from the 2026 population"
   }
 ];

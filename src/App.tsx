@@ -31,6 +31,7 @@ import { SIDEBAR_TABS } from "./components/Sidebar/Tabs/tabRegistry";
 import { FeedbackWidget } from "./components/FeedbackWidget/FeedbackWidget";
 import { NotificationBanner } from "./components/NotificationBanner/NotificationBanner";
 import { OutdatedAppBanner } from "./components/OutdatedAppBanner/OutdatedAppBanner";
+import { AppVersionBadge } from "./components/AppVersionBadge/AppVersionBadge";
 import { RestoreWarningBanner } from "./components/RestoreWarningBanner/RestoreWarningBanner";
 import {
   createDailyAdminBackupIfDue,
@@ -402,6 +403,7 @@ export function AppContent({ session }: AppContentProps) {
           indistinguishable from a healthy one — this banner is that read side. */}
       {/* A copy older than the workspace minimum cannot save; see appVersionGate.ts. */}
       <OutdatedAppBanner />
+      <AppVersionBadge />
       <RestoreWarningBanner directoryHandle={directoryHandle} />
       <NotificationBanner
         session={session}
