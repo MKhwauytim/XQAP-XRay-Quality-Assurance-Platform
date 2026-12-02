@@ -12,9 +12,14 @@ export type FiltersMap   = Record<string, AnyFilter>;
 
 // ── Date utilities ────────────────────────────────────────────────────────────
 
-export type DateFormatMode = "date" | "time" | "month" | "datetime";
+export type DateFormatMode = "date" | "time" | "month" | "datetime" | "hijri";
 
-export const DATE_FORMAT_LABELS: Record<DateFormatMode, string> = {
+/**
+ * The per-column format menu. "hijri" is deliberately absent: it is driven by
+ * the employee queues' «ميلادي | هجري» switch (hijriDateStore.ts), a
+ * per-browser preference that must never land in a shared column preset.
+ */
+export const DATE_FORMAT_LABELS: Record<Exclude<DateFormatMode, "hijri">, string> = {
   date:     "التاريخ",
   time:     "الوقت",
   month:    "الشهر",
@@ -48,8 +53,34 @@ export function looksLikeNumber(v: string): boolean {
   return NUMERIC_RE.test(v.trim());
 }
 
+// Umm al-Qura is the official Saudi Hijri calendar, so it is named explicitly
+// rather than left to whatever calendar the browser's ar-SA locale defaults to.
+const HIJRI_FORMATTER = new Intl.DateTimeFormat("ar-SA-u-ca-islamic-umalqura-nu-latn", {
+  year: "numeric", month: "2-digit", day: "2-digit",
+});
+
+/**
+ * A date-only value ("2026-05-03") names a calendar day, not an instant.
+ * `new Date("2026-05-03")` reads it as UTC midnight, which lands on the
+ * previous day west of UTC — harmless for a Gregorian label but enough to cross
+ * a Hijri month boundary, so it is built as a local date instead.
+ */
+function parseCalendarDay(raw: string): Date {
+  if (!DATE_ONLY_RE.test(raw)) return new Date(raw);
+  const [year, month, day] = raw.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
+// ICU's own string is kept as-is: its right-to-left marks around "/" are what
+// keep the day on the right in an RTL cell, matching the Gregorian "date" mode.
+function formatHijri(raw: string): string {
+  const d = parseCalendarDay(raw);
+  return isNaN(d.getTime()) ? raw : HIJRI_FORMATTER.format(d);
+}
+
 export function formatDate(raw: string, mode: DateFormatMode): string {
   try {
+    if (mode === "hijri") return formatHijri(raw);
     const d = new Date(raw);
     if (isNaN(d.getTime())) return raw;
     if (mode === "date")  return d.toLocaleDateString("ar-SA-u-nu-latn", { year: "numeric", month: "2-digit", day: "2-digit" });

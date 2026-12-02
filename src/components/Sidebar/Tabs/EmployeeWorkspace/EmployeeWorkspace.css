@@ -75,6 +75,13 @@
   flex-shrink: 0;
 }
 
+/* «ميلادي | هجري» — the case-date calendar switch (HijriDateToggle). */
+.ew-hijri-toggle-icon {
+  margin-inline: var(--sp-2) var(--sp-1);
+  color: var(--c-text-muted);
+  flex-shrink: 0;
+}
+
 .ew-view-seg {
   padding: var(--sp-1) var(--sp-4);
   height: 28px;

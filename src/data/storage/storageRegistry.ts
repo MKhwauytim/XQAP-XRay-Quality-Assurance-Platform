@@ -52,6 +52,12 @@ export const STORAGE_REGISTRY: readonly StorageEntry[] = [
     lossConsequence: "The split returns to its default; re-drag the divider once.",
   },
   {
+    id: "xray_hijri_dates_v1",
+    layer: "local",
+    purpose: "Whether the employee queues show case dates (X-ray image, declaration) in the Hijri calendar.",
+    lossConsequence: "Dates show in Gregorian again; press «هجري» once to switch back.",
+  },
+  {
     id: "xray_answer_draft_v1:",
     layer: "local",
     prefix: true,

@@ -1319,7 +1319,7 @@ function ColPickerPanel({
                     onChange={(e) => setFmt(col.id, e.target.value as DateFormatMode)}
                     onClick={(e) => e.stopPropagation()}
                   >
-                    {(Object.keys(DATE_FORMAT_LABELS) as DateFormatMode[]).map((k) => (
+                    {(Object.keys(DATE_FORMAT_LABELS) as (keyof typeof DATE_FORMAT_LABELS)[]).map((k) => (
                       <option key={k} value={k}>{DATE_FORMAT_LABELS[k]}</option>
                     ))}
                   </select>
