@@ -64,6 +64,9 @@ import {
 import type { TemplateField, TemplateSchema } from "../../../../../data/templates/templateTypes";
 import type { DirectoryHandleLike } from "../../../../../data/storage/fileSystemAccess";
 import { useLabels, type Labels } from "../../../../../data/labels/useLabels";
+import { resolveDateFormat } from "../../../../../data/preferences/hijriDateStore";
+import { useHijriDates } from "../../../../../data/preferences/useHijriDates";
+import HijriDateToggle from "../../../../HijriDateToggle/HijriDateToggle";
 import { useGlobalMonth } from "../../../../../data/month/useGlobalMonth";
 import { formatStageLabel } from "../../../../../data/population/stageHelpers";
 import { certScanStatusFilterProps } from "./certScanColumn";
@@ -91,7 +94,7 @@ const RESULTS_REFRESH_FAMILIES: readonly DataRefreshFamily[] = ["requests", "dis
 
 const SAMPLE_DEFAULT_VISIBLE = [
   "xrayImageId", "caseOrigin", "movementStatus", "stage", "assignedTo", "movementFrom", "movementTo", "portName",
-  "xrayEntryDate", "lastEventAt", "plateOrContainerNumber", "answerStatus", "submittedAt",
+  "xrayEntryDate", "declarationNumber", "declarationDate", "lastEventAt", "plateOrContainerNumber", "answerStatus", "submittedAt",
 ];
 
 function buildSampleColumns(L: Labels): DataTableCol<DistributionEntry>[] {
@@ -199,6 +202,7 @@ export default function XrayInspectionResults({ directoryHandle, active = true, 
   const visibleRef = useRef(visible);
   const staleWhileHiddenRef = useRef(false);
   const L = useLabels();
+  const hijriDates = useHijriDates();
   const sampleColumns = useMemo(() => buildSampleColumns(L), [L]);
   const session = readSession();
   const username = session?.username ?? "";
@@ -875,7 +879,7 @@ export default function XrayInspectionResults({ directoryHandle, active = true, 
       return <span className="dt-cell">{formatDate(value, meta.dateFmt === "date" ? "datetime" : meta.dateFmt)}</span>;
     }
     if (meta.isDate || looksLikeDate(value)) {
-      return <span className="dt-cell">{formatDate(value, meta.dateFmt)}</span>;
+      return <span className="dt-cell">{formatDate(value, resolveDateFormat(column.id, meta.dateFmt, hijriDates))}</span>;
     }
     if (column.id === "xrayImageId") {
       return (
@@ -894,6 +898,7 @@ export default function XrayInspectionResults({ directoryHandle, active = true, 
 
   const resultsToolbar = (
     <>
+      <HijriDateToggle />
       {canSeeAll && (
         <div className="ew-view-switcher" role="group" aria-label={L.xray_results_all_months}>
           <button

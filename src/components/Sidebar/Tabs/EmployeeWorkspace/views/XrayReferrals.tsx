@@ -85,6 +85,8 @@ import DataTable, {
   type DataTableCol,
 } from "../../../../../components/DataTable";
 import { formatDate } from "../../../../../components/DataTable/utils";
+import { resolveDateFormat } from "../../../../../data/preferences/hijriDateStore";
+import { useHijriDates } from "../../../../../data/preferences/useHijriDates";
 import {
   loadAdminBrowsePreset,
   loadUserBrowsePreset,
@@ -317,8 +319,10 @@ function createRenderCell(deps: {
   labels: Labels;
   /** `${xrayImageId}::${assignee}` keys submitted on this device but not yet on the share. */
   unsyncedKeys?: ReadonlySet<string>;
+  /** The «هجري / ميلادي» switch — see hijriDateStore.ts. */
+  hijriDates: boolean;
 }) {
-  const { selectedIds, toggleSelect, answersMap, stageMappings, template, templatesById, labels: L, unsyncedKeys } = deps;
+  const { selectedIds, toggleSelect, answersMap, stageMappings, template, templatesById, labels: L, unsyncedKeys, hijriDates } = deps;
   return function renderCell(
     col: DataTableCol<DistributionEntry>,
     entry: DistributionEntry,
@@ -375,7 +379,7 @@ function createRenderCell(deps: {
     if (col.id === "submittedAt") {
       return <span className="dt-cell">{formatDate(raw, dateFmt === "date" ? "datetime" : dateFmt)}</span>;
     }
-    if (isDate) return <span className="dt-cell">{formatDate(raw, dateFmt)}</span>;
+    if (isDate) return <span className="dt-cell">{formatDate(raw, resolveDateFormat(col.id, dateFmt, hijriDates))}</span>;
     return <span className="dt-cell">{raw}</span>;
   }
 }
@@ -868,6 +872,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
   // is applied instantly; when disabled it is routed to a supervisor for approval.
   const canReopenInstant = can("employee-reopen-instant");
   const L = useLabels();
+  const hijriDates = useHijriDates();
   const baseColumns = useMemo(() => buildXrayColumns(L), [L]);
 
   const [loadState, setLoadState]   = useState<LoadState>("idle");
@@ -1782,7 +1787,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
 
   // ── Cell renderer ──────────────────────────────────────────────────────────
 
-  const renderCell = createRenderCell({ selectedIds, toggleSelect, answersMap, stageMappings, template: activeTpl, templatesById, labels: L, unsyncedKeys });
+  const renderCell = createRenderCell({ selectedIds, toggleSelect, answersMap, stageMappings, template: activeTpl, templatesById, labels: L, unsyncedKeys, hijriDates });
 
   // ── Custom filter override for answerStatus ────────────────────────────────
   // LOG-03: memoized — an unstable identity here makes DataTable's filteredRows

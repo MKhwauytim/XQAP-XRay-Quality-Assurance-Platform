@@ -15,6 +15,9 @@ export const inspectionPanelLabels = {
   ip_close_panel_aria:         "إغلاق",
   ip_certscan_yes:             "CertScan",
   ip_certscan_no:              "غير CertScan",
+  ip_image_date:               "تاريخ الصورة",
+  ip_declaration_number:       "رقم البيان",
+  ip_declaration_date:         "تاريخ البيان",
   /** `{filled}` / `{total}` are substituted with Latin numerals. */
   ip_required_progress:        "{filled} من {total} حقول مطلوبة",
   ip_required_progress_aria:   "تقدّم الحقول المطلوبة",

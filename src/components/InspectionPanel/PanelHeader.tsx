@@ -5,6 +5,8 @@ import { displayXrayImageId } from "../../data/adhocImport/adhocImportEmployeeVi
 import { formatStageLabel } from "../../data/population/stageHelpers";
 import { getLabels } from "../../data/labels/labelsStore";
 import { formatNumber } from "../../utils/formatting";
+import { formatDate } from "../DataTable/utils";
+import { useHijriDates } from "../../data/preferences/useHijriDates";
 
 type Props = {
   entry: DistributionEntry;
@@ -70,6 +72,18 @@ export function PanelHeader({
       : null,
   ].filter((part): part is string => typeof part === "string" && part.trim().length > 0);
 
+  // "تاريخ الصورة · رقم البيان · تاريخ البيان" — the case facts a reviewer
+  // checks against the image, with dates in the calendar the queue shows.
+  const hijriDates = useHijriDates();
+  const dateText = (raw: string | null) => (raw ? formatDate(raw, hijriDates ? "hijri" : "date") : null);
+  const caseDateParts = [
+    [L.ip_image_date, dateText(entry.row.xrayEntryDate)],
+    [L.ip_declaration_number, entry.row.declarationNumber],
+    [L.ip_declaration_date, dateText(entry.row.declarationDate)],
+  ]
+    .filter(([, value]) => typeof value === "string" && value.trim().length > 0)
+    .map(([label, value]) => `${label}: ${value}`);
+
   const showSampleNav = Boolean(onPrevSample || onNextSample);
 
   const showProgress = requiredTotal > 0;
@@ -124,6 +138,10 @@ export function PanelHeader({
 
       {contextParts.length > 0 && (
         <p className="ip-header-context">{contextParts.join(" · ")}</p>
+      )}
+
+      {caseDateParts.length > 0 && (
+        <p className="ip-header-context" data-testid="ip-case-dates">{caseDateParts.join(" · ")}</p>
       )}
 
       {showProgress && (

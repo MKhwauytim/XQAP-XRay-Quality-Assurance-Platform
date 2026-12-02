@@ -5,6 +5,13 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v164.0",
+    "date": "2026-12-02",
+    "bucket": "feature",
+    "scope": "employee-workspace",
+    "title": "Hijri/Gregorian switch for case dates and declaration in default columns"
+  },
+  {
     "version": "v163.2",
     "date": "2026-12-01",
     "bucket": "fix",
@@ -66,12 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "feature",
     "scope": "referrals queue",
     "title": "request reopen for every submitted case matching the filter"
-  },
-  {
-    "version": "v161.0",
-    "date": "2026-11-11",
-    "bucket": "feature",
-    "scope": "reports, results, exports",
-    "title": "strategic indicator follow-up page, all-months results, and a case type column"
   }
 ];

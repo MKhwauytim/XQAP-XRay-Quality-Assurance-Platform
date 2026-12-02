@@ -27,6 +27,9 @@ import InspectionPanel from "../../../../../../components/InspectionPanel";
 import Pagination from "../../../../../../components/Pagination/Pagination";
 import { clampPage, pageSlice } from "../../../../../../utils/paginationUtils";
 import { useLabels, type Labels } from "../../../../../../data/labels/useLabels";
+import { resolveDateFormat } from "../../../../../../data/preferences/hijriDateStore";
+import { useHijriDates } from "../../../../../../data/preferences/useHijriDates";
+import HijriDateToggle from "../../../../../HijriDateToggle/HijriDateToggle";
 import { isUndistributedEntry } from "./undistributedEntries";
 import { CASE_FILTERS, STUDY_FILTERS, type CaseFilter, type CaseFilterCounts, type CaseFilterState, type StudyFilter, type StudyFilterCounts } from "./caseFilter";
 import type { CertScanFilter } from "../../../../../../data/population/certScanFilter";
@@ -85,6 +88,7 @@ export function buildXrayColumns(L: Labels): DataTableCol<DistributionEntry>[] {
 
 export const DEFAULT_VISIBLE = [
   "xrayImageId", "stage", "portName", "xrayEntryDate",
+  "declarationNumber", "declarationDate",
   "plateOrContainerNumber", "xrayLevelOneResult", "xrayLevelTwoResult",
 ];
 
@@ -689,12 +693,13 @@ export function ReferralSamplePreview({
   templatesById?: ReadonlyMap<string, TemplateSchema>;
 }) {
   const L = useLabels();
+  const hijriDates = useHijriDates();
   return (
     <div className="ew-referral-sample-preview">
       {visibleColumns.map((column) => (
         <div key={column.id} className="ew-referral-sample-field">
           <span>{column.label}</span>
-          <strong>{getReferralPreviewValue(entry, column, dateFmt, answersMap, template, L, templatesById)}</strong>
+          <strong>{getReferralPreviewValue(entry, column, dateFmt, answersMap, template, L, templatesById, hijriDates)}</strong>
         </div>
       ))}
     </div>
@@ -708,7 +713,8 @@ export function getReferralPreviewValue(
   answersMap: Map<string, ItemAnswer>,
   template: TemplateSchema | null,
   labels: Labels,
-  templatesById?: ReadonlyMap<string, TemplateSchema>
+  templatesById?: ReadonlyMap<string, TemplateSchema>,
+  hijriDates = false
 ): string {
   if (column.id === "answerStatus") {
     if (entry.status === "replaced") return labels.status_replaced;
@@ -723,7 +729,7 @@ export function getReferralPreviewValue(
   const raw = column.accessor(entry);
   if (!raw) return labels.value_empty;
   if (column.isDate || looksLikeDate(raw)) {
-    return formatDate(raw, dateFmt[column.id] ?? "date");
+    return formatDate(raw, resolveDateFormat(column.id, dateFmt[column.id], hijriDates));
   }
   return raw;
 }
@@ -1041,6 +1047,7 @@ export function ReplacementDialog({
   );
   const [reason, setReason] = useState("");
   const [page, setPage] = useState(1);
+  const hijriDates = useHijriDates();
   const rows = tab === "recommended" ? state.recommended : state.all;
   const safePage = clampPage(page, rows.length);
   const pagedRows = pageSlice(rows, safePage);
@@ -1113,7 +1120,7 @@ export function ReplacementDialog({
                   {row.portName ?? "—"} · {formatStageLabel(row.stage, stageMappings)}
                 </span>
                 <span>
-                  {row.xrayEntryDate ? formatDate(row.xrayEntryDate, "date") : "—"} ·{" "}
+                  {row.xrayEntryDate ? formatDate(row.xrayEntryDate, resolveDateFormat("xrayEntryDate", "date", hijriDates)) : "—"} ·{" "}
                   {row.plateOrContainerNumber ?? "—"}
                 </span>
               </div>
@@ -1242,9 +1249,9 @@ export function QueueScopePicker({
 }
 
 /**
- * The queue toolbar's right-side controls: `QueueScopePicker` (oversight
- * only). Extracted purely to keep `XrayReferrals`'s render under
- * `check:complexity`'s function line budget.
+ * The queue toolbar's right-side controls: the «هجري / ميلادي» date switch
+ * (every role) and `QueueScopePicker` (oversight only). Extracted purely to
+ * keep `XrayReferrals`'s render under `check:complexity`'s function line budget.
  */
 export function XrQueueToolbarExtras({
   canSeeAll, scopeEmployee, scopeOptions, totalCount, onChangeScope,
@@ -1255,18 +1262,22 @@ export function XrQueueToolbarExtras({
   totalCount: number;
   onChangeScope: (next: string) => void;
 }) {
-  if (!canSeeAll) return null;
   return (
-    <QueueScopePicker
-      value={scopeEmployee}
-      options={scopeOptions}
-      totalCount={totalCount}
-      // Selection is DELIBERATELY not cleared here: ids already persist across
-      // case-filter changes and silent refreshes, are re-validated against
-      // entriesById before anything is submitted, and reaching across employees
-      // is the whole point of the bulk-reassign flow.
-      onChange={onChangeScope}
-    />
+    <>
+      <HijriDateToggle />
+      {canSeeAll && (
+        <QueueScopePicker
+          value={scopeEmployee}
+          options={scopeOptions}
+          totalCount={totalCount}
+          // Selection is DELIBERATELY not cleared here: ids already persist across
+          // case-filter changes and silent refreshes, are re-validated against
+          // entriesById before anything is submitted, and reaching across employees
+          // is the whole point of the bulk-reassign flow.
+          onChange={onChangeScope}
+        />
+      )}
+    </>
   );
 }
 
