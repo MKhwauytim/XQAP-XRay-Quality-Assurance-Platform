@@ -5,6 +5,13 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v164.3",
+    "date": "2026-12-03",
+    "bucket": "fix",
+    "scope": "exceptional cases",
+    "title": "never show an ADHOC- storage key as the X-ray id"
+  },
+  {
     "version": "v164.2",
     "date": "2026-12-03",
     "bucket": "fix",
@@ -66,12 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "fix",
     "scope": "answers",
     "title": "block answering a case while your own transfer/replacement request on it is pending"
-  },
-  {
-    "version": "v162.0",
-    "date": "2026-11-29",
-    "bucket": "feature",
-    "scope": "workspace",
-    "title": "admin-set minimum app version; an older copy may read but not write"
   }
 ];
