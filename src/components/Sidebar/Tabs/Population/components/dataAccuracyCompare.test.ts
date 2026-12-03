@@ -98,3 +98,18 @@ test("compareAccuracyAsync returns the neutral empty result for two empty inputs
   expect(result.matchedIds).toBe(0);
   expect(result.mismatches).toEqual([]);
 });
+
+// The comparison joins per X-ray ID. A port spelled differently is a port
+// difference on a matched image — not one image "only in risk" plus another
+// "only in BI".
+test("a port spelled differently is a port mismatch on a matched image, not two unmatched images", async () => {
+  const riskRows = [riskRow({ xrayImageId: "XR-1", portName: "منفذ البطحاء" })];
+  const biRows = [biRow({ xrayImageId: "xr-1 ", portName: "البطحاء" })];
+
+  for (const result of [compareAccuracy(riskRows, biRows), await compareAccuracyAsync(riskRows, biRows)]) {
+    expect(result.matchedIds).toBe(1);
+    expect(result.onlyInRisk).toBe(0);
+    expect(result.onlyInBi).toBe(0);
+    expect(result.mismatches.map((m) => m.colKey)).toContain("portName");
+  }
+});

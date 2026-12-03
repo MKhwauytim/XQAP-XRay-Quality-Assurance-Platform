@@ -304,3 +304,33 @@ describe("mergeBiWorkbookResults · unmatchedSheetNames stays separate from unkn
     expect(merged.unknownSheetNames).toEqual(["فارغة"]);
   });
 });
+
+// Owner report (2026-12-03): a ~500k-row BI workbook imported as zero rows with
+// no message. Its sheet XML (~710 MB) is past V8's string limit, so SheetJS
+// silently dropped the sheet. Sheets past LARGE_SHEET_XML_BYTES now stream; a
+// tiny threshold forces that path here and the result must not change.
+describe("processBiWorkbook · large sheets are streamed, not dropped", () => {
+  function biFile(): File {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+      ["معرف الأشعة", "اسم المنفذ", "رقم البيان", "تاريخ البيان", "نتيجة المستوى الأول"],
+      ["XR-1", "ميناء جدة", "5000001", 46159, "سليمة"],
+      ["", "ميناء جدة", "5000002", 46160, "سليمة"],
+      ["XR-3", "منفذ البطحاء", "5000003", "17/05/2026", "اشتباه"],
+    ]), "بحري وارد");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["معرف الأشعة"], ["XR-9"]]), "بري صادر");
+    const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    return new File([buf], "bi.xlsx");
+  }
+
+  it("reads a streamed sheet exactly as SheetJS reads it, and marks it streamed", async () => {
+    const viaSheetJs = await processBiWorkbook(biFile());
+    const viaStream = await processBiWorkbook(biFile(), undefined, undefined, { largeSheetBytes: 0 });
+
+    expect(viaStream.rows).toEqual(viaSheetJs.rows);
+    expect(viaStream.totalNormalizedRows).toBe(3);
+    expect(viaStream.sheetSummaries.map((s) => s.streamed)).toEqual([true, true]);
+    expect(viaSheetJs.sheetSummaries.map((s) => s.streamed)).toEqual([undefined, undefined]);
+    expect(viaStream.sheetSummaries.map(({ streamed: _streamed, ...rest }) => rest)).toEqual(viaSheetJs.sheetSummaries);
+  });
+});

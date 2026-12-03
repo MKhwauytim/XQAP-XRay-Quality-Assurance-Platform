@@ -1,4 +1,3 @@
-import * as XLSX from "xlsx";
 import { yieldToMain } from "../../../../../data/storage/yieldToMain";
 import { detectDuplicateNormalizedHeaders, normalizeRiskRow } from "./riskDataNormalizer";
 import { RISK_COLUMN_ALIASES } from "./riskDataColumns";
@@ -9,7 +8,7 @@ import type {
   RiskWorkbookResult,
   ZeroXrayIdDiagnostic
 } from "./riskDataTypes";
-import { worksheetToSourceRows } from "../../../../../data/workbook/worksheetRows";
+import { openWorkbookSheets } from "../../../../../data/workbook/workbookSheets";
 
 function normalizeArabicText(value: string): string {
   return value
@@ -76,7 +75,8 @@ function buildZeroXrayIdDiagnostic(
 export async function processRiskWorkbook(
   file: File,
   onProgress?: (stage: string, percent: number) => void,
-  columnMappings?: Record<string, string[]>
+  columnMappings?: Record<string, string[]>,
+  readTuning: { largeSheetBytes?: number } = {}
 ): Promise<RiskWorkbookResult> {
   onProgress?.("بدء قراءة ملف المخاطر...", 0);
   await yieldToMain();
@@ -85,14 +85,14 @@ export async function processRiskWorkbook(
   onProgress?.("تحميل البيانات...", 10);
   await yieldToMain();
 
-  const workbook = XLSX.read(arrayBuffer, {
-    type: "array",
-    cellDates: false,
-    cellNF: false,
-    cellStyles: false,
-    cellHTML: false,
-    WTF: false
-  });
+  // Same reader as the BI file: a sheet too large for SheetJS is streamed
+  // instead of silently missing from the workbook (see workbookSheets.ts).
+  const book = await openWorkbookSheets(
+    file,
+    arrayBuffer,
+    { cellDates: false, cellNF: false, cellStyles: false, cellHTML: false, WTF: false },
+    readTuning
+  );
   onProgress?.("تحليل الأوراق...", 30);
   await yieldToMain();
 
@@ -100,12 +100,13 @@ export async function processRiskWorkbook(
   const sheetSummaries: RiskSheetSummary[] = [];
   const unknownSheetNames: string[] = [];
 
-  const totalSheets = workbook.SheetNames.length;
+  const totalSheets = book.sheetNames.length;
   for (let i = 0; i < totalSheets; i++) {
-    const sheetName = workbook.SheetNames[i];
+    const sheetName = book.sheetNames[i];
     const movementType = detectMovementType(sheetName);
+    const sheetPercent = Math.round(30 + (i / totalSheets) * 60);
 
-    onProgress?.(`معالجة الورقة "${sheetName}"...`, Math.round(30 + (i / totalSheets) * 60));
+    onProgress?.(`معالجة الورقة "${sheetName}"...`, sheetPercent);
     await yieldToMain();
 
     if (!movementType) {
@@ -113,18 +114,11 @@ export async function processRiskWorkbook(
       continue;
     }
 
-    const worksheet = workbook.Sheets[sheetName];
-
-    if (!worksheet) {
-      continue;
-    }
-
-    const sourceRows = worksheetToSourceRows<RiskSourceRow>(
-      XLSX.utils,
-      worksheet
-    );
-    // Free raw worksheet cells so GC can collect them while we normalize.
-    delete workbook.Sheets[sheetName];
+    // Throws (sheetUnreadableMessage) rather than importing zero rows.
+    const sourceRows = await book.readSheet<RiskSourceRow>(sheetName, {
+      onProgress: (rowsRead) =>
+        onProgress?.(`قراءة الورقة "${sheetName}": ${rowsRead.toLocaleString("en-US")} صف...`, sheetPercent)
+    });
     await yieldToMain();
 
     const normalizedRows: NormalizedRiskRow[] = [];

@@ -55,3 +55,30 @@ describe("processRiskWorkbook · duplicate-normalizing header diagnostic (Batch 
     expect(result.sheetSummaries[0]!.duplicateHeaders).toBeUndefined();
   });
 });
+
+// The risk file shares the BI reader (workbookSheets.ts): a sheet too large for
+// SheetJS is streamed instead of silently imported as zero rows. A zero-byte
+// threshold forces the streamed path; the result must not change.
+describe("processRiskWorkbook · large sheets are streamed, not dropped", () => {
+  function riskFile(): File {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+      ["معرف الأشعة", "اسم المنفذ", "تاريخ البيان", "نتيجة المستوى الأول"],
+      ["XR-1", "ميناء جدة", 46159, "سليمة"],
+      ["", "ميناء جدة", 46160, "سليمة"],
+      ["123456789012345678", "منفذ البطحاء", "17/05/2026", "اشتباه"],
+    ]), "بحري");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["ملاحظات"], ["—"]]), "ملخص");
+    const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    return new File([buf], "risk.xlsx");
+  }
+
+  it("reads a streamed sheet exactly as SheetJS reads it", async () => {
+    const viaSheetJs = await processRiskWorkbook(riskFile());
+    const viaStream = await processRiskWorkbook(riskFile(), undefined, undefined, { largeSheetBytes: 0 });
+
+    expect(viaStream).toEqual(viaSheetJs);
+    expect(viaStream.totalNormalizedRows).toBe(2);
+    expect(viaStream.sheetSummaries.map((s) => s.sheetName)).toEqual(["بحري", "ملخص"]);
+  });
+});

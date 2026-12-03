@@ -5,6 +5,13 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v164.2",
+    "date": "2026-12-03",
+    "bucket": "fix",
+    "scope": "population",
+    "title": "read BI/risk sheets of any size and join BI per X-ray ID"
+  },
+  {
     "version": "v164.1",
     "date": "2026-12-03",
     "bucket": "fix",
@@ -66,12 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "feature",
     "scope": "workspace",
     "title": "admin-set minimum app version; an older copy may read but not write"
-  },
-  {
-    "version": "v161.3",
-    "date": "2026-11-26",
-    "bucket": "fix",
-    "scope": "answers",
-    "title": "recover answers an outdated app copy wrote, no green row for unsent answers, «إرسال إلى المجلد المشترك»"
   }
 ];

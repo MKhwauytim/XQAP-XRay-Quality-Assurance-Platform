@@ -182,6 +182,19 @@ export function worksheetToSourceRows<TSourceRow extends Record<string, unknown>
     raw: true
   });
 
+  return rawRowsToSourceRows<TSourceRow>(rawRows, options);
+}
+
+/**
+ * Header detection, blank-row/blank-column dropping and duplicate-header
+ * naming over `sheet_to_json(…, { header: 1, blankrows: true })`-shaped rows.
+ * Shared by the SheetJS path above and the streaming reader
+ * (`streamingSheetRows.ts`), so a sheet reads the same whichever path it takes.
+ */
+export function rawRowsToSourceRows<TSourceRow extends Record<string, unknown>>(
+  rawRows: RawCell[][],
+  options: WorksheetToSourceRowsOptions = {}
+): SourceRowWithMeta<TSourceRow>[] {
   const nonEmptyRowsWithOriginalIndex = rawRows
     .map((row, index) => ({
       row,

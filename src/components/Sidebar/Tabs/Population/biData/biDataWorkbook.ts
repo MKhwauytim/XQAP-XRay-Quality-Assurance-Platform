@@ -9,7 +9,11 @@ import type {
   NormalizedBiRow,
   ZeroXrayIdDiagnostic
 } from "./biDataTypes";
-import { worksheetToSourceRows } from "../../../../../data/workbook/worksheetRows";
+import {
+  openWorkbookSheets,
+  sheetJsWorkbookSheets,
+  type WorkbookSheets
+} from "../../../../../data/workbook/workbookSheets";
 
 // Same diacritic/zero-width character class stripped in biDataNormalizer.ts's
 // header lookup — kept identical here so a sheet-name match (not just a
@@ -141,10 +145,30 @@ function buildZeroXrayIdDiagnostic(
 }
 
 
+/**
+ * A CSV parsed to its single sheet, renamed to the file's base name before
+ * source detection (see deriveSheetNameFromFileName) so it classifies through
+ * exactly the same path a same-named sheet inside an .xlsx does.
+ */
+function csvWorkbook(arrayBuffer: ArrayBuffer, fileName: string, readOptions: XLSX.ParsingOptions): XLSX.WorkBook {
+  const workbook = XLSX.read(new TextDecoder("utf-8").decode(arrayBuffer), { ...readOptions, type: "string" });
+  if (workbook.SheetNames.length === 1) {
+    const originalName = workbook.SheetNames[0];
+    const derivedName = deriveSheetNameFromFileName(fileName);
+    if (derivedName && derivedName !== originalName) {
+      workbook.Sheets[derivedName] = workbook.Sheets[originalName];
+      delete workbook.Sheets[originalName];
+      workbook.SheetNames = [derivedName];
+    }
+  }
+  return workbook;
+}
+
 export async function processBiWorkbook(
   file: File,
   onProgress?: (stage: string, percent: number) => void,
-  columnMappings?: Record<string, string[]>
+  columnMappings?: Record<string, string[]>,
+  readTuning: { largeSheetBytes?: number } = {}
 ): Promise<BiWorkbookResult> {
   onProgress?.("بدء قراءة ملف ذكاء الأعمال...", 0);
   await yieldToMain();
@@ -163,30 +187,20 @@ export async function processBiWorkbook(
     WTF: false
   } as const;
 
-  // Same parser either way. A CSV is handed to it as decoded TEXT rather than
-  // raw bytes: SheetJS falls back to a single-byte decode for a byte array it
-  // sniffs as CSV, which turns every Arabic header into mojibake — the column
-  // mapping then matches nothing and the file imports zero rows. TextDecoder
-  // strips a UTF-8 BOM (Excel writes one) as part of decoding.
-  const workbook = isCsv
-    ? XLSX.read(new TextDecoder("utf-8").decode(arrayBuffer), { type: "string", ...readOptions })
-    : XLSX.read(arrayBuffer, { type: "array", ...readOptions });
+  // A CSV is handed to SheetJS as decoded TEXT rather than raw bytes: SheetJS
+  // falls back to a single-byte decode for a byte array it sniffs as CSV, which
+  // turns every Arabic header into mojibake — the column mapping then matches
+  // nothing and the file imports zero rows. TextDecoder strips a UTF-8 BOM
+  // (Excel writes one) as part of decoding.
+  //
+  // An .xlsx goes through openWorkbookSheets, which streams any sheet too large
+  // for SheetJS (a 500k-row BI export) instead of letting SheetJS drop it.
+  const book: WorkbookSheets = isCsv
+    ? sheetJsWorkbookSheets(csvWorkbook(arrayBuffer, file.name, readOptions))
+    : await openWorkbookSheets(file, arrayBuffer, readOptions, readTuning);
 
   onProgress?.("تحليل أوراق ذكاء الأعمال...", 30);
   await yieldToMain();
-
-  // CSV: rename the single parsed sheet to the file's base name before source
-  // detection (see deriveSheetNameFromFileName). Nothing else changes — the
-  // same workbook object continues down the same path.
-  if (isCsv && workbook.SheetNames.length === 1) {
-    const originalName = workbook.SheetNames[0];
-    const derivedName = deriveSheetNameFromFileName(file.name);
-    if (derivedName && derivedName !== originalName) {
-      workbook.Sheets[derivedName] = workbook.Sheets[originalName];
-      delete workbook.Sheets[originalName];
-      workbook.SheetNames = [derivedName];
-    }
-  }
 
   const allRows: NormalizedBiRow[] = [];
   const sheetSummaries: BiSheetSummary[] = [];
@@ -198,9 +212,9 @@ export async function processBiWorkbook(
   // because no configured pattern matched it. Never mix the two arrays.
   const unmatchedSheetNames: string[] = [];
 
-  const totalSheets = workbook.SheetNames.length;
+  const totalSheets = book.sheetNames.length;
   for (let i = 0; i < totalSheets; i++) {
-    const sheetName = workbook.SheetNames[i];
+    const sheetName = book.sheetNames[i];
     const { source, matched } = detectBiSourceInfo(sheetName);
 
     onProgress?.(`معالجة ورقة ذكاء الأعمال "${sheetName}"...`, Math.round(30 + (i / totalSheets) * 60));
@@ -216,18 +230,16 @@ export async function processBiWorkbook(
       continue;
     }
 
-    const worksheet = workbook.Sheets[sheetName];
-
-    if (!worksheet) {
-      continue;
-    }
-
-    const sourceRows = worksheetToSourceRows<BiSourceRow>(
-      XLSX.utils,
-      worksheet
-    );
-    // Free raw worksheet cells — GC can collect them now that we have row arrays.
-    delete workbook.Sheets[sheetName];
+    const streamed = book.streamedSheetNames.has(sheetName);
+    const sheetPercent = Math.round(30 + (i / totalSheets) * 60);
+    // A sheet that cannot be read throws (sheetUnreadableMessage); the worker
+    // reports that as a per-file error instead of importing zero rows.
+    const sourceRows = await book.readSheet<BiSourceRow>(sheetName, {
+      // A streamed sheet can take minutes; each report also feeds the main
+      // thread's 180 s silence watchdog.
+      onProgress: (rowsRead) =>
+        onProgress?.(`قراءة ورقة ذكاء الأعمال "${sheetName}": ${rowsRead} صف...`, sheetPercent)
+    });
     await yieldToMain();
 
     const normalizedRows: NormalizedBiRow[] = [];
@@ -285,7 +297,8 @@ export async function processBiWorkbook(
       ...(validRows.length === 0 && sourceRows.length > 0
         ? { zeroIdDiagnostic: buildZeroXrayIdDiagnostic(sourceRows, columnMappings) }
         : {}),
-      ...(duplicateHeaders.length > 0 ? { duplicateHeaders } : {})
+      ...(duplicateHeaders.length > 0 ? { duplicateHeaders } : {}),
+      ...(streamed ? { streamed: true as const } : {})
     });
   }
 

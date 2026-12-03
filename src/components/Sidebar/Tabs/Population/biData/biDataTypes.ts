@@ -98,6 +98,11 @@ export type BiSheetSummary = {
   excludedMissingXrayIdCount: number;
   zeroIdDiagnostic?: ZeroXrayIdDiagnostic;
   duplicateHeaders?: DuplicateHeaderCollision[];
+  /**
+   * The sheet's XML was too large for SheetJS, so it was streamed
+   * (`data/workbook/workbookSheets.ts`). Same rows either way; diagnostic only.
+   */
+  streamed?: true;
 };
 
 export type BiWorkbookResult = {
