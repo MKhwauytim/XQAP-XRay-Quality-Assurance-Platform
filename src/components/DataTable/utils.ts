@@ -1,3 +1,5 @@
+import { normalizeDate } from "../Sidebar/Tabs/Population/processing/populationProcessor";
+
 // Shared utilities extracted from DataTable/index.tsx to avoid fast-refresh boundary pollution.
 // Import from here instead of from the index when you only need these utilities (not the component).
 
@@ -59,23 +61,40 @@ const HIJRI_FORMATTER = new Intl.DateTimeFormat("ar-SA-u-ca-islamic-umalqura-nu-
   year: "numeric", month: "2-digit", day: "2-digit",
 });
 
+// A time of day after the date ("17/05/2026 10:30", "…T09:14:30", "… 12:00:00 ص").
+const TRAILING_TIME_RE = /[\sT]\d{1,2}:\d{2}.*$/;
+const ISO_DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+// Outside this a parsed "year" is not a Gregorian one — "16/11/1447" is a date
+// already written in Hijri, and converting it again would be nonsense.
+const MIN_GREGORIAN_YEAR = 1900;
+const MAX_GREGORIAN_YEAR = 2100;
+
 /**
- * A date-only value ("2026-05-03") names a calendar day, not an instant.
- * `new Date("2026-05-03")` reads it as UTC midnight, which lands on the
- * previous day west of UTC — harmless for a Gregorian label but enough to cross
- * a Hijri month boundary, so it is built as a local date instead.
+ * The Gregorian calendar day a stored date names, or null.
+ *
+ * Case dates are not always ISO: ad-hoc imports keep the operator's own text
+ * ("17/05/2026"), and exports often carry a time of day. Parsing goes through
+ * the import pipeline's own `normalizeDate`, so this understands exactly the
+ * spellings the Population ingest does. The result is a local date — a
+ * date-only value names a day, not an instant, and reading it as UTC midnight
+ * would land on the previous day west of UTC, enough to cross a Hijri month.
  */
-function parseCalendarDay(raw: string): Date {
-  if (!DATE_ONLY_RE.test(raw)) return new Date(raw);
-  const [year, month, day] = raw.split("-").map(Number);
-  return new Date(year, month - 1, day);
+function parseCalendarDay(raw: string): Date | null {
+  const iso = normalizeDate(raw.trim().replace(TRAILING_TIME_RE, ""));
+  const m = iso?.match(ISO_DAY_RE);
+  if (!m) return null;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (year < MIN_GREGORIAN_YEAR || year > MAX_GREGORIAN_YEAR) return null;
+  const d = new Date(year, month - 1, day);
+  // Reject a day the month does not have instead of letting it roll over.
+  return d.getMonth() === month - 1 && d.getDate() === day ? d : null;
 }
 
 // ICU's own string is kept as-is: its right-to-left marks around "/" are what
 // keep the day on the right in an RTL cell, matching the Gregorian "date" mode.
 function formatHijri(raw: string): string {
   const d = parseCalendarDay(raw);
-  return isNaN(d.getTime()) ? raw : HIJRI_FORMATTER.format(d);
+  return d ? HIJRI_FORMATTER.format(d) : raw;
 }
 
 export function formatDate(raw: string, mode: DateFormatMode): string {
