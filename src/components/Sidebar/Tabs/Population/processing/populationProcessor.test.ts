@@ -113,6 +113,39 @@ describe("processPopulation async processing and column preservation", () => {
     totalExcludedMissingXrayIdCount: 0
   };
 
+  // BI joins the population per X-ray ID — the image's unique identifier. The
+  // port name is not part of the key: the two systems spell ports differently
+  // and BI exports often leave the column empty, and either used to drop the
+  // match silently.
+  test.each([
+    ["spelled differently", "منفذ البطحاء البري"],
+    ["missing", null]
+  ])("a BI row whose port is %s still matches its image by X-ray ID", async (_label, biPort) => {
+    const result = await processPopulation({
+      riskWorkbookResult: mockRiskResult,
+      biWorkbookResult: { ...mockBiResult, rows: [{ ...mockBiResult.rows[0], portName: biPort }] },
+      certScanPasteText: ""
+    });
+
+    expect(result.summary.biMatchedRows).toBe(1);
+    expect(result.summary.biUnmatchedRows).toBe(0);
+  });
+
+  test("when BI repeats an X-ray ID, the row at the image's own port wins", async () => {
+    const otherPort = { ...mockBiResult.rows[0], portName: "منفذ آخر", movementNumber: "WRONG" };
+    const samePort = mockBiResult.rows[0];
+    const result = await processPopulation({
+      riskWorkbookResult: {
+        ...mockRiskResult,
+        rows: [{ ...mockRiskResult.rows[0], movementNumber: null }]
+      },
+      biWorkbookResult: { ...mockBiResult, rows: [otherPort, samePort] },
+      certScanPasteText: ""
+    });
+
+    expect(result.preparedRows[0].movementNumber).toBe("BI-M1");
+  });
+
   test("runs asynchronously and reports progress steps", async () => {
     const progressSteps: Array<{ stage: string; percent: number }> = [];
     const input: PopulationProcessingInput = {

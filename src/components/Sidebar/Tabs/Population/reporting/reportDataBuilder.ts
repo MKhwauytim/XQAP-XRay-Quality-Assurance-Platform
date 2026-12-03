@@ -1,6 +1,6 @@
 import type { BiWorkbookResult } from "../biData/biDataTypes";
 import { getStageKey as getNormalizedStageKey } from "../components/helpers";
-import { makeBiMatchKey } from "../processing/populationProcessor";
+import { buildBiMatchIndex, findBiMatch } from "../processing/populationProcessor";
 import type { PopulationProcessingResult } from "../processing/populationProcessingTypes";
 import type { RiskWorkbookResult } from "../riskData/riskDataTypes";
 import { createEmptyStageCounts } from "../../../../../data/population/stageHelpers";
@@ -137,24 +137,6 @@ function getFieldValue(row: unknown, keys: string[]): unknown {
 
 function getStringFieldValue(row: unknown, keys: string[]): string {
   return normalizeText(getFieldValue(row, keys));
-}
-
-function makeComparisonKey(row: unknown): string {
-  // Match on the same normalized xrayImageId+portName key the population
-  // processor and DataAccuracyReport use (makeBiMatchKey) — a bare
-  // xrayImageId collapses distinct rows that happen to share an ID across
-  // different ports into a single comparison entry, silently under-counting
-  // matches. The xrayScanId/xrayImageID probes were stale: normalized risk
-  // and BI rows only ever carry `xrayImageId`.
-  const xrayImageId = getStringFieldValue(row, ["xrayImageId"]);
-
-  if (!xrayImageId) {
-    return "";
-  }
-
-  const portName = getStringFieldValue(row, ["portName"]);
-
-  return makeBiMatchKey(xrayImageId, portName);
 }
 
 function valuesMatch(firstValue: unknown, secondValue: unknown): boolean {
@@ -378,30 +360,15 @@ function buildBiRiskComparisonReport(
     return createEmptyBiRiskComparisonReport();
   }
 
-  const riskRowsByKey = new Map<string, unknown>();
-  const biRowsByKey = new Map<string, unknown>();
+  // Per X-ray ID, exactly as the population processor and the on-screen
+  // DataAccuracyReport join (findBiMatch) — the two must report the same count.
+  const biIndex = buildBiMatchIndex(biRows);
+  const matchedPairs = riskRows.flatMap((riskRow) => {
+    const biRow = findBiMatch(biIndex, riskRow.xrayImageId, riskRow.portName);
+    return biRow ? [{ riskRow, biRow }] : [];
+  });
 
-  for (const row of riskRows) {
-    const key = makeComparisonKey(row);
-
-    if (key && !riskRowsByKey.has(key)) {
-      riskRowsByKey.set(key, row);
-    }
-  }
-
-  for (const row of biRows) {
-    const key = makeComparisonKey(row);
-
-    if (key && !biRowsByKey.has(key)) {
-      biRowsByKey.set(key, row);
-    }
-  }
-
-  const matchedKeys = Array.from(riskRowsByKey.keys()).filter((key) =>
-    biRowsByKey.has(key)
-  );
-
-  if (matchedKeys.length === 0) {
+  if (matchedPairs.length === 0) {
     return createEmptyBiRiskComparisonReport();
   }
 
@@ -417,10 +384,7 @@ function buildBiRiskComparisonReport(
   let matchedWithoutDifferences = 0;
   let matchedWithDifferences = 0;
 
-  for (const key of matchedKeys) {
-    const riskRow = riskRowsByKey.get(key);
-    const biRow = biRowsByKey.get(key);
-
+  for (const { riskRow, biRow } of matchedPairs) {
     const differentFields: string[] = [];
 
     COMPARISON_FIELDS.forEach((field, index) => {
@@ -453,12 +417,12 @@ function buildBiRiskComparisonReport(
   }
 
   return {
-    totalMatchedRecords: matchedKeys.length,
+    totalMatchedRecords: matchedPairs.length,
     matchedWithoutDifferences,
     matchedWithDifferences,
     overallMatchPercentage: calculatePercentage(
       matchedWithoutDifferences,
-      matchedKeys.length
+      matchedPairs.length
     ),
     fieldComparisons: fieldCounters.map((field) => ({
       fieldName: field.fieldName,

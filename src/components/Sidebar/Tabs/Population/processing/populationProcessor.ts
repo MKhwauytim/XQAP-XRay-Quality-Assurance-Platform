@@ -91,11 +91,6 @@ type DraftFillableField =
   | "movementDate"
   | "movementHijriDate";
 
-type BiMatch = {
-  row: NormalizedBiRow;
-  key: string;
-};
-
 type CertScanMatchResult = {
   certScanStatus: CertScanMatchStatus;
   certScanSnippet: string | null;
@@ -535,28 +530,40 @@ function toPreparedDraftRow(row: NormalizedRiskRow): PreparedDraftRow {
   };
 }
 
-export function makeBiMatchKey(
-  xrayImageId: string | null,
-  portName: string | null
-): string {
-  return `${normalizeXrayId(xrayImageId)}|${normalizeArabicText(portName)}`;
+type BiMatchable = { xrayImageId: string | null; portName: string | null };
+
+/** Rows grouped by normalized X-ray ID; rows without an ID are left out. */
+export type BiMatchIndex<T extends BiMatchable> = ReadonlyMap<string, readonly T[]>;
+
+export function buildBiMatchIndex<T extends BiMatchable>(rows: readonly T[]): BiMatchIndex<T> {
+  const index = new Map<string, T[]>();
+  for (const row of rows) {
+    const id = normalizeXrayId(row.xrayImageId);
+    if (!id) continue;
+    const group = index.get(id);
+    if (group) group.push(row);
+    else index.set(id, [row]);
+  }
+  return index;
 }
 
-function buildBiMatchMap(biRows: NormalizedBiRow[]): Map<string, BiMatch> {
-  const map = new Map<string, BiMatch>();
-
-  for (const row of biRows) {
-    const key = makeBiMatchKey(row.xrayImageId, row.portName);
-
-    if (!map.has(key)) {
-      map.set(key, {
-        row,
-        key
-      });
-    }
-  }
-
-  return map;
+/**
+ * The BI row for one image. The X-ray ID — unique per image (see
+ * docs/reference/DATA_DICTIONARY.md) — alone decides the match: the two systems
+ * spell port names differently and BI often leaves the column empty, and
+ * keying on the port used to drop those matches silently. The port only
+ * chooses between BI rows that repeat the same ID; failing that, the first wins.
+ */
+export function findBiMatch<T extends BiMatchable>(
+  index: BiMatchIndex<T>,
+  xrayImageId: string | null,
+  portName: string | null
+): T | undefined {
+  const candidates = index.get(normalizeXrayId(xrayImageId));
+  if (!candidates) return undefined;
+  if (candidates.length === 1) return candidates[0];
+  const port = normalizeArabicText(portName);
+  return candidates.find((row) => normalizeArabicText(row.portName) === port) ?? candidates[0];
 }
 
 function initializeBiFieldFillSummary(): Map<string, BiFieldFillSummary> {
@@ -577,7 +584,7 @@ function initializeBiFieldFillSummary(): Map<string, BiFieldFillSummary> {
 
 function enrichDraftRowFromBi(params: {
   draftRow: PreparedDraftRow;
-  biMatch: BiMatch | undefined;
+  biMatch: NormalizedBiRow | undefined;
   biProvided: boolean;
   fieldSummaryMap: Map<string, BiFieldFillSummary>;
 }): {
@@ -637,7 +644,7 @@ function enrichDraftRowFromBi(params: {
   // actually combined (lazily, at read time).
   const rawRowExtras: Record<string, unknown> = {};
   const baseRawRow = draftRow.rawRow;
-  for (const [key, val] of Object.entries(biMatch.row.rawRow ?? {})) {
+  for (const [key, val] of Object.entries(biMatch.rawRow ?? {})) {
     const baseVal = baseRawRow[key];
     if (
       val !== null && val !== undefined &&
@@ -646,7 +653,7 @@ function enrichDraftRowFromBi(params: {
       rawRowExtras[key] = val;
     }
   }
-  const biRow = biMatch.row;
+  const biRow = biMatch;
   const fillFromBi = (
     draftValue: string | null,
     biValue: string | null
@@ -679,7 +686,7 @@ function enrichDraftRowFromBi(params: {
 
   for (const field of BI_FILLABLE_FIELDS) {
     const riskValue = enrichedRow[field.fieldName];
-    const biValue = biMatch.row[field.biFieldName];
+    const biValue = biMatch[field.biFieldName];
     const summary = fieldSummaryMap.get(field.label);
 
     if (isBlank(riskValue)) {
@@ -783,7 +790,7 @@ export async function processPopulation(
 
   const biRows = biWorkbookResult?.rows ?? [];
   const biProvided = biRows.length > 0;
-  const biMatchMap = buildBiMatchMap(biRows);
+  const biMatchIndex = buildBiMatchIndex(biRows);
   const biFieldSummaryMap = initializeBiFieldFillSummary();
 
   const removedRows: RemovedPopulationRow[] = [];
@@ -868,8 +875,7 @@ export async function processPopulation(
 
     for (const riskRow of chunk) {
       const draftRow = toPreparedDraftRow(riskRow);
-      const biKey = makeBiMatchKey(draftRow.xrayImageId, draftRow.portName);
-      const biMatch = biMatchMap.get(biKey);
+      const biMatch = findBiMatch(biMatchIndex, draftRow.xrayImageId, draftRow.portName);
 
       const enrichment = enrichDraftRowFromBi({
         draftRow,

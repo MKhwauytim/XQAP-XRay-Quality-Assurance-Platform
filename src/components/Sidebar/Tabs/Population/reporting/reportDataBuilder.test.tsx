@@ -1,18 +1,11 @@
 /* @vitest-environment jsdom */
-// Regression coverage for B12 task 2: the exported processing report's
-// BI/risk comparison must join rows on the same (xrayImageId, portName) key
-// that the rest of the app uses (makeBiMatchKey) — see populationProcessor.ts
-// and DataAccuracyReport.tsx. The pre-fix `makeComparisonKey` joined on a
-// bare xrayImageId, so two rows sharing an ID across different ports
-// silently collapsed into a single comparison entry in the Map (whichever
-// row was inserted last "won"), under-counting `totalMatchedRecords`.
+// The exported processing report's BI/risk comparison must join exactly as the
+// population processor and the on-screen DataAccuracyReport do (findBiMatch):
+// per X-ray ID, with the port only choosing between BI rows that repeat an ID.
 //
-// This test builds a fixture where the SAME xrayImageId appears attached to
-// two different ports on both the risk and BI sides, and cross-checks the
-// exported `totalMatchedRecords` against the live DataAccuracyReport
-// component (which already used makeBiMatchKey), rendered from the exact
-// same fixture — both must agree, and both must count 2 distinct matches,
-// not 1.
+// B12 task 2: when the SAME xrayImageId appears at two ports on both sides,
+// each risk row still finds its own port's BI row — two matches, not one —
+// and the exported count must agree with the live DataAccuracyReport.
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { buildPopulationReportData } from "./reportDataBuilder";
@@ -172,5 +165,32 @@ describe("buildPopulationReportData — BI/risk comparison join key (B12 task 2)
     expect(String(reportData.biRiskComparison.totalMatchedRecords)).toBe(
       kpiValue(container, "معرّفات المقارنة")
     );
+  });
+  it("joins per X-ray ID: a port spelled differently on the BI side is still a matched image", () => {
+    const riskRows = [riskRow({ xrayImageId: "X-300", portName: "منفذ البطحاء" })];
+    const biRows = [biRow({ xrayImageId: "X-300", portName: "البطحاء" })];
+    const reportData = buildPopulationReportData({
+      scope: "phase-2",
+      riskWorkbookResult: {
+        rows: riskRows,
+        sheetSummaries: [],
+        unknownSheetNames: [],
+        totalOriginalRows: 1,
+        totalNormalizedRows: 1,
+        totalExcludedMissingXrayIdCount: 0
+      },
+      biWorkbookResult: {
+        rows: biRows,
+        sheetSummaries: [],
+        unknownSheetNames: [],
+        unmatchedSheetNames: [],
+        totalOriginalRows: 1,
+        totalNormalizedRows: 1,
+        totalExcludedMissingXrayIdCount: 0
+      },
+      populationProcessingResult: null
+    });
+
+    expect(reportData.biRiskComparison.totalMatchedRecords).toBe(1);
   });
 });

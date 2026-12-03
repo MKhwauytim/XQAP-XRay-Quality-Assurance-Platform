@@ -223,7 +223,7 @@ Called directly from `Population/index.tsx:782`. Steps, each chunked with `setTi
 4. Per-row transform — chunk 500, the heaviest step:
    - Hand-rolled multi-format date parser per date field (ISO, Excel serial, `DD/MM/YYYY`,
      `DD-Mmm-YYYY`, Arabic month names).
-   - BI enrichment via O(1) map lookup on `(xrayImageId, portName)`; fills blank risk fields from
+   - BI enrichment via O(1) lookup per X-ray ID (`findBiMatch`; the port only breaks a tie between BI rows repeating an ID); fills blank risk fields from
      the matched BI row. Hijri date fields are deliberately excluded from the Gregorian date pass.
    - Result normalization to the closed set `سليمة | اشتباه | null`. **Rows where either level
      fails to normalize are dropped from the population**, surfaced only as a summary count.
@@ -469,7 +469,7 @@ and `contentHash` (envelope integrity).
 | Artifact | What it is | Contents | Links |
 |---|---|---|---|
 | `risk.raw.json` | Imported risk rows, unmodified | Every parsed row from the risk workbook, plus a `supersedes` pointer | Parent of `population.final.json`. Rows carry `xrayImageId` |
-| `bi.raw.json` | Imported BI rows, unmodified (optional) | Every parsed BI row | Joined to risk rows on `(xrayImageId, portName)` during enrichment |
+| `bi.raw.json` | Imported BI rows, unmodified (optional) | Every parsed BI row | Joined to risk rows per X-ray ID during enrichment (`findBiMatch`) |
 | `risk.source.{ext}` / `bi.source.{ext}` | The original uploaded workbook bytes | Verbatim binary copy of the Excel file | **No reader** — pure provenance |
 | `{base}.raw.{ISO-ts}.superseded.json` | Archive of a prior import, before re-import overwrote it | Verbatim copy of the previous `risk.raw.json`/`bi.raw.json` | Pointed to by the *new* file's `supersedes` field. **No reader** — the chain is walkable by hand only |
 

@@ -7,7 +7,7 @@
  */
 import type { NormalizedRiskRow } from "../riskData/riskDataTypes";
 import type { NormalizedBiRow } from "../biData/biDataTypes";
-import { makeBiMatchKey } from "../processing/populationProcessor";
+import { buildBiMatchIndex, findBiMatch, normalizeXrayId } from "../processing/populationProcessor";
 import { getLabels } from "../../../../../data/labels/labelsStore";
 import { yieldToMain } from "../../../../../data/storage/yieldToMain";
 
@@ -202,10 +202,7 @@ export async function compareAccuracyAsync(
   riskRows: NormalizedRiskRow[],
   biRows: NormalizedBiRow[],
 ): Promise<AccuracyCompareResult> {
-  const biMap = new Map<string, NormalizedBiRow>();
-  for (const b of biRows) {
-    if (b.xrayImageId) biMap.set(makeBiMatchKey(b.xrayImageId, b.portName), b);
-  }
+  const biIndex = buildBiMatchIndex(biRows);
 
   const colCounters: Record<string, { matched: number; mismatched: number }> = {};
   for (const col of COLUMN_MAPPINGS) colCounters[col.key] = { matched: 0, mismatched: 0 };
@@ -218,7 +215,7 @@ export async function compareAccuracyAsync(
   for (let i = 0; i < riskRows.length; i++) {
     const r = riskRows[i]!;
     if (r.xrayImageId) {
-      const b = biMap.get(makeBiMatchKey(r.xrayImageId, r.portName));
+      const b = findBiMatch(biIndex, r.xrayImageId, r.portName);
       if (!b) {
         onlyInRisk++;
       } else {
@@ -247,13 +244,11 @@ export async function compareAccuracyAsync(
     if (i > 0 && i % CHUNK_SIZE === 0) await yieldToMain();
   }
 
-  const riskKeys = new Set(
-    riskRows.filter(r => r.xrayImageId).map(r => makeBiMatchKey(r.xrayImageId, r.portName))
-  );
+  const riskIds = new Set(riskRows.map(r => normalizeXrayId(r.xrayImageId)));
   let onlyInBi = 0;
   for (let i = 0; i < biRows.length; i++) {
     const b = biRows[i]!;
-    if (b.xrayImageId && !riskKeys.has(makeBiMatchKey(b.xrayImageId, b.portName))) onlyInBi++;
+    if (b.xrayImageId && !riskIds.has(normalizeXrayId(b.xrayImageId))) onlyInBi++;
     if (i > 0 && i % CHUNK_SIZE === 0) await yieldToMain();
   }
 
@@ -293,13 +288,9 @@ export function compareAccuracy(
   riskRows: NormalizedRiskRow[],
   biRows: NormalizedBiRow[],
 ): AccuracyCompareResult {
-  // Match on the SAME normalized ID+port key the population processor uses
-  // (makeBiMatchKey) so this accuracy report reflects the real BI→risk join —
-  // a bare `xrayImageId.trim()` key silently over- or under-counted matches.
-  const biMap = new Map<string, NormalizedBiRow>();
-  for (const b of biRows) {
-    if (b.xrayImageId) biMap.set(makeBiMatchKey(b.xrayImageId, b.portName), b);
-  }
+  // The SAME per-X-ray-ID join the population processor uses (findBiMatch),
+  // so this accuracy report reflects the real BI→risk join.
+  const biIndex = buildBiMatchIndex(biRows);
 
   const colCounters: Record<string, { matched: number; mismatched: number }> = {};
   for (const col of COLUMN_MAPPINGS) colCounters[col.key] = { matched: 0, mismatched: 0 };
@@ -311,7 +302,7 @@ export function compareAccuracy(
 
   for (const r of riskRows) {
     if (!r.xrayImageId) continue;
-    const b = biMap.get(makeBiMatchKey(r.xrayImageId, r.portName));
+    const b = findBiMatch(biIndex, r.xrayImageId, r.portName);
     if (!b) { onlyInRisk++; continue; }
     matchedIds++;
 
@@ -336,12 +327,10 @@ export function compareAccuracy(
     if (rowHasMismatch) rowsWithMismatch++;
   }
 
-  const riskKeys = new Set(
-    riskRows.filter(r => r.xrayImageId).map(r => makeBiMatchKey(r.xrayImageId, r.portName))
-  );
+  const riskIds = new Set(riskRows.map(r => normalizeXrayId(r.xrayImageId)));
   let onlyInBi = 0;
   for (const b of biRows) {
-    if (b.xrayImageId && !riskKeys.has(makeBiMatchKey(b.xrayImageId, b.portName))) onlyInBi++;
+    if (b.xrayImageId && !riskIds.has(normalizeXrayId(b.xrayImageId))) onlyInBi++;
   }
 
   const totalComparisons = matchedIds * COLUMN_MAPPINGS.length;
