@@ -17,6 +17,26 @@ describe("formatDate — hijri mode (Umm al-Qura)", () => {
     expect(formatDate("2026-05-03T10:15:00", "hijri")).toBe("16\u200f/11\u200f/1447 هـ");
   });
 
+  // Ad-hoc imports keep the operator's own date text, and some exports carry a
+  // time of day — every Gregorian spelling the import pipeline understands
+  // must convert, not just ISO.
+  it.each([
+    ["17/05/2026"],
+    ["17-05-2026"],
+    ["17/05/2026 10:30"],
+    ["17/05/2026 12:00:00 ص"],
+    ["2026-05-17 09:14:30.000000"],
+    ["46159"],
+    ["17 مايو 2026"],
+  ])("converts the Gregorian date %s", (raw) => {
+    expect(formatDate(raw, "hijri")).toBe("30\u200f/11\u200f/1447 هـ");
+  });
+
+  it("leaves a value that is already Hijri as it was written", () => {
+    expect(formatDate("16/11/1447", "hijri")).toBe("16/11/1447");
+    expect(formatDate("1447/11/16", "hijri")).toBe("1447/11/16");
+  });
+
   it("returns unparseable input unchanged", () => {
     expect(formatDate("غير معروف", "hijri")).toBe("غير معروف");
   });

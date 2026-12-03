@@ -5,6 +5,13 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v164.1",
+    "date": "2026-12-03",
+    "bucket": "fix",
+    "scope": "employee-workspace",
+    "title": "Hijri switch converts declaration dates in any Gregorian spelling"
+  },
+  {
     "version": "v164.0",
     "date": "2026-12-02",
     "bucket": "feature",
@@ -66,12 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "fix",
     "scope": "answers",
     "title": "recover answers an outdated app copy wrote, no green row for unsent answers, «إرسال إلى المجلد المشترك»"
-  },
-  {
-    "version": "v161.2",
-    "date": "2026-11-25",
-    "bucket": "feature",
-    "scope": "referrals queue",
-    "title": "request reopen for every submitted case matching the filter"
   }
 ];
