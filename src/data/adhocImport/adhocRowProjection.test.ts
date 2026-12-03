@@ -341,6 +341,21 @@ describe("projectTable — duplicate identities", () => {
   });
 });
 
+describe("projectTable — storage-prefixed ids in the source file", () => {
+  it("imports the operator's id, not an ADHOC- storage key copied from an old export", () => {
+    const rows = project(
+      tableOf([
+        { معرف: "ADHOC-adh-3f8a1b2c-1111-4222-8333-944455556666-66B4202601060043", النتيجة: "سليمة" },
+        { معرف: "66B4202601060043", النتيجة: "سليمة" },
+      ]),
+      mappingOf()
+    );
+
+    expect(rows[0].mapped.xrayImageId).toBe("66B4202601060043");
+    expect(rows[1].validation.valid).toBe(false);
+  });
+});
+
 describe("operator-file values", () => {
   it("resolves pipeline stage codes and converts a bare Excel serial date", async () => {
     const { ADHOC_FIELD_CATALOG } = await import("./adhocFieldCatalog");

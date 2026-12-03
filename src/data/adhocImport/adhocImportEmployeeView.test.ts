@@ -365,6 +365,17 @@ describe("displayXrayImageId", () => {
     expect(displayXrayImageId(entry)).toBe("10B1326010300151");
   });
 
+  it("shows the operator's id when the stored id was prefixed twice", () => {
+    const inner = "ADHOC-adh-3f8a1b2c-1111-4222-8333-944455556666-66B4202601060043";
+    const entry = adhocEntry(`ADHOC-adh-9f2c-${inner}`, "adh-9f2c");
+    expect(displayXrayImageId(entry)).toBe("66B4202601060043");
+  });
+
+  it("shows the operator's id when the prefix belongs to another import than the entry's", () => {
+    const entry = adhocEntry("ADHOC-adh-3f8a1b2c-1111-4222-8333-944455556666-66B4202601060043", "adh-other");
+    expect(displayXrayImageId(entry)).toBe("66B4202601060043");
+  });
+
   it("strips the replica marker a fan-out adds, so every reviewer sees the same id", () => {
     const entry = adhocEntry("ADHOC-adh-9f2c-R3-10B1326010300151", "adh-9f2c");
     expect(displayXrayImageId(entry)).toBe("10B1326010300151");

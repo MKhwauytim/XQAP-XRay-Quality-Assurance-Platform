@@ -375,11 +375,22 @@ export function namespacedXrayImageId(
  * every report, export and screen that prints an id without holding the entry:
  * the `ADHOC-…` prefix is a storage key, never something to show a person.
  * A real population id never matches the pattern and is returned as it is.
+ *
+ * Every layer is stripped, not just the outer one: a sheet exported while ids
+ * still leaked the prefix, then imported again as exceptional cases, is stored
+ * as `ADHOC-{new}-ADHOC-{old}-{id}`, and one strip left `ADHOC-{old}-{id}` on
+ * every screen and export.
  */
 export function originalXrayImageIdAnyImport(xrayImageId: string): string {
-  const match = /^ADHOC-adh-(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+-[a-z0-9]+)-(?:R\d+-)?(.+)$/i.exec(xrayImageId);
-  return match ? match[1] : xrayImageId;
+  let id = xrayImageId;
+  for (let match = ANY_IMPORT_PREFIX.exec(id); match; match = ANY_IMPORT_PREFIX.exec(id)) {
+    id = match[1];
+  }
+  return id;
 }
+
+const ANY_IMPORT_PREFIX =
+  /^ADHOC-adh-(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+-[a-z0-9]+)-(?:R\d+-)?(.+)$/i;
 
 /** Prefix of every synthetic ad-hoc store folder under `2-samples/`. */
 export const ADHOC_MONTH_FOLDER_PREFIX = "adhoc-";

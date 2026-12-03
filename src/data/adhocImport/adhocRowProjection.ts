@@ -40,6 +40,7 @@ const ENUM_FALLBACK_RESOLVERS: Record<string, (raw: string) => string | null> = 
   },
 };
 import { resolveRowMonth } from "./adhocMonthBinding";
+import { originalXrayImageIdAnyImport } from "./adhocImportModel";
 import type {
   AdhocField,
   AdhocMappedRow,
@@ -236,7 +237,12 @@ function projectFields(
     const raw = resolveFieldValue(source, row.values);
     const outcome = coerceField(field, raw, mapping.valueMappings[field.key]);
 
-    mapped[field.key] = outcome.value;
+    // An id copied from an old export can still carry the `ADHOC-…` storage
+    // prefix; stored as-is it would be namespaced a second time.
+    mapped[field.key] =
+      field.key === XRAY_IMAGE_ID_KEY && outcome.value !== null
+        ? originalXrayImageIdAnyImport(outcome.value)
+        : outcome.value;
     // Catalog order decides which problem is reported, so the same row always
     // reports the same reason; `validation` holds one reason, not a list.
     problem = problem ?? fieldProblem(field, outcome);
