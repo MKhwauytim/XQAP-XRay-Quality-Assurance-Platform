@@ -52,9 +52,10 @@ export function isAdhocEntry(
  * through `entry.xrayImageId` — the namespaced id remains the identity.
  */
 export function displayXrayImageId(entry: DistributionEntry): string {
-  return isAdhocEntry(entry)
-    ? originalXrayImageId(entry.xrayImageId, entry.adhocImportId)
-    : originalXrayImageIdAnyImport(entry.xrayImageId);
+  // The exact strip first (it knows this entry's own prefix), then the pattern,
+  // which also unwraps a nested prefix or one left by a different import.
+  const own = isAdhocEntry(entry) ? originalXrayImageId(entry.xrayImageId, entry.adhocImportId) : entry.xrayImageId;
+  return originalXrayImageIdAnyImport(own);
 }
 
 /**
