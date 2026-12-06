@@ -5,6 +5,13 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v164.5",
+    "date": "2026-12-06",
+    "bucket": "fix",
+    "scope": "answers",
+    "title": "diagnose and restore completed cases whose answers show blank"
+  },
+  {
     "version": "v164.4",
     "date": "2026-12-06",
     "bucket": "fix",
@@ -66,12 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "fix",
     "scope": "referrals",
     "title": "refuse a transfer/replacement request on a case its owner already answered, including answers still in the outbox"
-  },
-  {
-    "version": "v162.2",
-    "date": "2026-12-01",
-    "bucket": "feature",
-    "scope": "ui",
-    "title": "show the running app version in the bottom-left corner of every screen"
   }
 ];
