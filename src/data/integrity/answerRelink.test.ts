@@ -56,11 +56,11 @@ describe("planAnswerRelink", () => {
       [entry("A1", "emp1"), entry("A2", "emp2")],
       [file("emp1", [answer("A1", "emp1")]), file("emp2", [])]
     );
-    expect(plan).toEqual({ relink: [], restore: [], skipped: [] });
+    expect(plan).toEqual({ relink: [], restore: [], recover: [], skipped: [] });
   });
 
   it("matches the assignee case-insensitively", () => {
-    expect(planAnswerRelink([entry("A1", "emp1")], [file("Emp1", [answer("A1", "Emp1")])])).toEqual({ relink: [], restore: [], skipped: [] });
+    expect(planAnswerRelink([entry("A1", "emp1")], [file("Emp1", [answer("A1", "Emp1")])])).toEqual({ relink: [], restore: [], recover: [], skipped: [] });
   });
 
   it.each([
@@ -89,13 +89,13 @@ describe("planAnswerRelink — a case replaced after its assignee answered it (v
 
   it("ignores a replaced case whose assignee only left a draft", () => {
     expect(planAnswerRelink([replaced, entry("Y", "emp1")], [file("emp1", [answer("X", "emp1", "draft")])]))
-      .toEqual({ relink: [], restore: [], skipped: [] });
+      .toEqual({ relink: [], restore: [], recover: [], skipped: [] });
   });
 
   it.each([
     ["replacement-answered", [replaced, entry("Y", "emp1")], [file("emp1", [answer("X", "emp1"), answer("Y", "emp1", "draft")])]],
     ["replacement-answered", [replaced, entry("Y", "emp2")], [file("emp1", [answer("X", "emp1")]), file("emp2", [answer("Y", "emp2")])]],
-    ["replacement-not-pending", [replaced, entry("Y", "emp1", "completed")], [file("emp1", [answer("X", "emp1")])]],
+    ["replacement-not-pending", [replaced, entry("Y", "emp1", "completed")], [file("emp1", [answer("X", "emp1"), answer("Y", "emp1")])]],
     ["replacement-not-pending", [replaced], [file("emp1", [answer("X", "emp1")])]],
     ["answers-unverifiable", [replaced, entry("Y", "emp2")], [file("emp1", [answer("X", "emp1")]), file("emp2", [], true)]],
   ] as const)("reports %s and touches nothing", (reason, entries, files) => {

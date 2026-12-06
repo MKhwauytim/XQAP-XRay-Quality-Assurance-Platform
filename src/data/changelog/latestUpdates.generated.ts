@@ -5,6 +5,13 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v164.4",
+    "date": "2026-12-06",
+    "bucket": "fix",
+    "scope": "answers",
+    "title": "recover answers stranded under a case's old exceptional id"
+  },
+  {
     "version": "v164.3",
     "date": "2026-12-03",
     "bucket": "fix",
@@ -66,12 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "feature",
     "scope": "ui",
     "title": "show the running app version in the bottom-left corner of every screen"
-  },
-  {
-    "version": "v162.1",
-    "date": "2026-12-01",
-    "bucket": "fix",
-    "scope": "answers",
-    "title": "block answering a case while your own transfer/replacement request on it is pending"
   }
 ];

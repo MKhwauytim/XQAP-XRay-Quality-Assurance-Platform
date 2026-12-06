@@ -22,6 +22,9 @@ import "./DecisionRepairSection.css";
 type Notice = { kind: "ok" | "error" | "info"; text: string };
 
 const SKIP_LABEL: Record<RelinkSkipReason, LabelKey> = {
+  "stray-multiple-copies": "answer_relink_skip_stray_multiple",
+  "stray-other-answerer": "answer_relink_skip_stray_other",
+  "completed-no-answer": "answer_relink_skip_completed_no_answer",
   "replacement-answered": "answer_relink_skip_replacement_answered",
   "replacement-not-pending": "answer_relink_skip_replacement_not_pending",
   "assignee-also-answered": "answer_relink_skip_assignee_answered",
@@ -39,9 +42,9 @@ const SKIP_LABEL: Record<RelinkSkipReason, LabelKey> = {
  * Gated like DecisionRepairSection (`view-error-log`: admin-only by default).
  * Own month picker for the same reason that section gives.
  */
-/** Cases one apply would fix: returned (transfer) plus restored (replacement). */
+/** Cases one apply would fix: returned (transfer), restored (replacement), recovered (old id). */
 function fixCount(plan: RelinkPlan | null): number {
-  return plan ? plan.relink.length + plan.restore.length : 0;
+  return plan ? plan.relink.length + plan.restore.length + plan.recover.length : 0;
 }
 
 export function AnswerRelinkSection() {
@@ -100,7 +103,7 @@ export function AnswerRelinkSection() {
     setBusy(false);
     setNotice(
       result.ok
-        ? { kind: "ok", text: L.answer_relink_done.replace("{count}", String(result.relinked.length + result.restored.length)) }
+        ? { kind: "ok", text: L.answer_relink_done.replace("{count}", String(result.relinked.length + result.restored.length + result.recovered.length)) }
         : { kind: "error", text: L.answer_relink_failed.replace("{error}", result.error) }
     );
     await scan({ keepNotice: true });
@@ -179,6 +182,14 @@ export function AnswerRelinkSection() {
                     <td>{c.assignee}</td>
                     <td>{c.assignee}</td>
                     <td>{L.answer_restore_action.replace("{replacement}", c.replacementId)}</td>
+                  </tr>
+                ))}
+                {plan.recover.map((c) => (
+                  <tr key={`v-${c.xrayImageId}`}>
+                    <td>{c.xrayImageId}</td>
+                    <td>{c.assignee}</td>
+                    <td>{c.assignee}</td>
+                    <td>{L.answer_recover_action}</td>
                   </tr>
                 ))}
                 {plan.skipped.map((s) => (

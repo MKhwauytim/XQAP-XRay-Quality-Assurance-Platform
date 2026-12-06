@@ -18,7 +18,8 @@ import type { SampleMasterData } from "../../../../data/sampling/sampleTypes";
 import type { PreparedPopulationRow } from "../../../../data/population/populationTypes";
 import { appendDistributionEvents, loadDistributionLog } from "../../../../data/distribution/distributionStorage";
 import { buildAssignEvent, buildReassignEvent, deriveCurrentDistribution } from "../../../../data/distribution/distributionLog";
-import { __clearAnswerEventsCacheForTests, upsertItemAnswer } from "../../../../data/answers/answerStorage";
+import { __clearAnswerEventsCacheForTests, loadEmployeeAnswers, upsertItemAnswer } from "../../../../data/answers/answerStorage";
+import { adhocMonthFolder, namespacedXrayImageId } from "../../../../data/adhocImport/adhocImportModel";
 import { AnswerRelinkSection } from "./AnswerRelinkSection";
 
 const MONTH = "5-may-2026";
@@ -115,5 +116,39 @@ describe("AnswerRelinkSection", () => {
     const entries = deriveCurrentDistribution(await loadDistributionLog(root, MONTH), sample!.rows).entries;
     expect(entries.find((e) => e.xrayImageId === "X")).toMatchObject({ status: "pending", assignedTo: "emp1" });
     expect(liveSampleRows(sample).map((r) => r.xrayImageId)).toEqual(["X"]);
+  });
+
+  it("previews an answer stranded under the case's old exceptional id, then copies it under the current id", async () => {
+    const importId = "adh-3f8a1b2c-1111-4222-8333-944455556666";
+    const store = adhocMonthFolder(importId);
+    const base = {
+      rngSeed: "s", totalRequested: 1, totalActual: 1, certScanRequested: 0, nonCertScanRequested: 0,
+      certScanActual: 0, nonCertScanActual: 1, portAllocations: [], stageAllocations: [],
+      drawnAt: new Date().toISOString(), drawnBy: "admin",
+    };
+    await getPopulationMonthDir(root, MONTH, true);
+    await saveSampleMaster(root, store, { ...base, rows: [] } as unknown as SampleMasterData);
+    const saved = await upsertItemAnswer(root, store, "emp1", {
+      xrayImageId: namespacedXrayImageId(importId, "X"), templateId: "t", templateVersion: 1, answers: [{ fieldId: "f", value: "x" }],
+      lastSavedAt: "2026-05-02T00:00:00.000Z", submittedAt: "2026-05-02T00:00:00.000Z", answeredBy: "emp1", status: "submitted",
+    });
+    if (!saved.ok) throw new Error(saved.error);
+    await saveSampleMaster(root, MONTH, { ...base, rows: [row("X")] } as SampleMasterData);
+    await appendDistributionEvents(root, MONTH, [buildAssignEvent({ xrayImageId: "X", assignedTo: "emp1", eventBy: "admin" })]);
+
+    render(<AnswerRelinkSection />);
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(DEFAULT_LABELS.answer_relink_title) }));
+    await screen.findByRole("option", { name: MONTH });
+    fireEvent.click(screen.getByRole("button", { name: DEFAULT_LABELS.decision_repair_scan_btn }));
+
+    const apply = await screen.findByRole("button", { name: DEFAULT_LABELS.answer_relink_apply_btn.replace("{count}", "1") });
+    expect(screen.getByText(DEFAULT_LABELS.answer_recover_action)).toBeTruthy();
+    expect(screen.queryByText(/ADHOC-/)).toBeNull();
+    fireEvent.click(apply);
+    const dialogButtons = await screen.findAllByRole("button", { name: DEFAULT_LABELS.answer_relink_apply_btn.replace("{count}", "1") });
+    fireEvent.click(dialogButtons[dialogButtons.length - 1]!);
+
+    await screen.findByText(DEFAULT_LABELS.answer_relink_done.replace("{count}", "1"));
+    expect((await loadEmployeeAnswers(root, MONTH, "emp1")).items.map((i) => [i.xrayImageId, i.status])).toEqual([["X", "submitted"]]);
   });
 });
