@@ -165,7 +165,7 @@ function planRestore(entry: DistributionEntry, own: Answered, ctx: PlanContext, 
 }
 
 /** Submitted stray answers per ORIGINAL id, so `ADHOC-{import}-X` and `X` meet. */
-function straysByOriginalId(strays: readonly StrayAnswer[]): Map<string, StrayAnswer[]> {
+export function straysByOriginalId(strays: readonly StrayAnswer[]): Map<string, StrayAnswer[]> {
   const byId = new Map<string, StrayAnswer[]>();
   for (const stray of strays) {
     if (stray.item.status !== "submitted") continue;
@@ -175,25 +175,43 @@ function straysByOriginalId(strays: readonly StrayAnswer[]): Map<string, StrayAn
   return byId;
 }
 
+export type StrandedPick =
+  | { kind: "one"; source: StrayAnswer; owner: string }
+  | { kind: "multiple"; owner: string }
+  | { kind: "other"; owners: string[] }
+  | { kind: "none" };
+
+/**
+ * Pure: the assignee's one stranded answer for this case among `strays` (same
+ * original id, a different stored id). The same answer can sit in two places
+ * (an ad-hoc store and the month it was merged into); one save time is one
+ * answer.
+ */
+export function pickStrandedCopy(entry: DistributionEntry, strays: readonly StrayAnswer[]): StrandedPick {
+  const candidates = strays.filter((s) => s.item.xrayImageId !== entry.xrayImageId);
+  if (candidates.length === 0) return { kind: "none" };
+  const assignee = answerUserKey(entry.assignedTo);
+  const own = candidates.filter((s) => answerUserKey(s.owner) === assignee);
+  if (own.length === 0) return { kind: "other", owners: [...new Set(candidates.map((s) => s.owner))].sort() };
+  const distinct = new Set(own.map((s) => `${s.item.lastSavedAt}|${s.item.submittedAt}`));
+  if (distinct.size > 1) return { kind: "multiple", owner: own[0]!.owner };
+  return { kind: "one", source: own[0]!, owner: own[0]!.owner };
+}
+
 /** A case with no answer under its own id: recover its stranded answer, or report why not. */
 function planRecover(entry: DistributionEntry, strays: readonly StrayAnswer[], ctx: PlanContext, plan: RelinkPlan): void {
-  const assignee = answerUserKey(entry.assignedTo);
-  const candidates = strays.filter((s) => s.item.xrayImageId !== entry.xrayImageId);
   const skip = (reason: RelinkSkipReason, owners: string[]): void => {
     plan.skipped.push({ xrayImageId: entry.xrayImageId, currentAssignee: entry.assignedTo, answeredBy: owners, reason });
   };
-  if (candidates.length === 0) {
+  const picked = pickStrandedCopy(entry, strays);
+  if (picked.kind === "none") {
     if (entry.status === "completed") skip("completed-no-answer", []);
     return;
   }
-  const own = candidates.filter((s) => answerUserKey(s.owner) === assignee);
-  if (own.length === 0) return skip("stray-other-answerer", [...new Set(candidates.map((s) => s.owner))].sort());
-  if (ctx.unreadable.has(assignee)) return skip("answers-unverifiable", [own[0]!.owner]);
-  // The same answer can sit in two places (an ad-hoc store and the month it was
-  // merged into); one save time is one answer.
-  const distinct = new Set(own.map((s) => `${s.item.lastSavedAt}|${s.item.submittedAt}`));
-  if (distinct.size > 1) return skip("stray-multiple-copies", [own[0]!.owner]);
-  const source = own[0]!;
+  if (picked.kind === "other") return skip("stray-other-answerer", picked.owners);
+  if (ctx.unreadable.has(answerUserKey(entry.assignedTo))) return skip("answers-unverifiable", [picked.owner]);
+  if (picked.kind === "multiple") return skip("stray-multiple-copies", [picked.owner]);
+  const source = picked.source;
   plan.recover.push({
     xrayImageId: entry.xrayImageId,
     assignee: entry.assignedTo,
@@ -254,7 +272,7 @@ type MonthState = {
 };
 
 /** Answers in `files` whose id is not one of `liveIds`. */
-function straysIn(folder: string, files: readonly EmployeeAnswerFile[], liveIds: ReadonlySet<string>): StrayAnswer[] {
+export function straysIn(folder: string, files: readonly EmployeeAnswerFile[], liveIds: ReadonlySet<string>): StrayAnswer[] {
   return files.flatMap((file) =>
     file.items
       .filter((item) => !liveIds.has(item.xrayImageId))
@@ -263,7 +281,7 @@ function straysIn(folder: string, files: readonly EmployeeAnswerFile[], liveIds:
 }
 
 /** Stray answers in every ad-hoc store: one sample read and one answer scan per store. */
-async function adhocStoreStrays(directoryHandle: DirectoryHandleLike): Promise<StrayAnswer[]> {
+export async function adhocStoreStrays(directoryHandle: DirectoryHandleLike): Promise<StrayAnswer[]> {
   const out: StrayAnswer[] = [];
   for (const importId of await listAdhocStoreImportIds(directoryHandle)) {
     const folder = adhocMonthFolder(importId);
