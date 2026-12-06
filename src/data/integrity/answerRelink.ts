@@ -26,10 +26,22 @@
  *  - the case was replaced (`replaced` is terminal in the fold) or closed;
  *  - the current assignee's answers could not all be read;
  *  - (restore) the replacement was answered or started, or is no longer pending.
+ *
+ * An answer stranded under the case's OLD id is recovered (field report
+ * 2026-12-06): a case moved from the exceptional cases into the index sample
+ * gets its original id back (`ADHOC-{import}-X` → `X`), but an answer written
+ * while it was exceptional stays filed under the namespaced id, so every view
+ * shows the case as unanswered. Here, unlike the relink, the answer IS copied:
+ * no distribution event can rename an answer's id. The copy goes into the
+ * assignee's own chain under the current id, and the original stays where it
+ * is. An answer only counts as stranded when its id is no longer a live case in
+ * its own folder, so a case that is really in both places is never touched.
+ * Reported, not recovered: more than one distinct copy, a copy by someone other
+ * than the assignee, and a completed case with no answer anywhere.
  */
 
 import { appendWorkspaceAction } from "../audit/actionLog";
-import { loadAllEmployeeFiles } from "../answers/answerStorage";
+import { loadAllEmployeeFiles, upsertItemAnswer } from "../answers/answerStorage";
 import type { EmployeeAnswerFile, ItemAnswer } from "../answers/answerTypes";
 import { answerUserKey } from "../answers/answerUser";
 import {
@@ -40,7 +52,9 @@ import {
 import { buildReassignEvent, buildReplacementRevertEvents, deriveCurrentDistribution } from "../distribution/distributionLog";
 import type { DistributionEntry } from "../distribution/distributionTypes";
 import { MonthClosedError, ensureMonthWritable } from "../population/monthLock";
-import { loadSampleMaster, revertSampleReplacements } from "../sampling/sampleStorage";
+import { liveSampleRows, loadSampleMaster, revertSampleReplacements } from "../sampling/sampleStorage";
+import { adhocMonthFolder, originalXrayImageIdAnyImport } from "../adhocImport/adhocImportModel";
+import { listAdhocStoreImportIds } from "../adhocImport/adhocImportStorage";
 import type { DirectoryHandleLike } from "../storage/fileSystemAccess";
 import { getLabels } from "../labels/labelsStore";
 
@@ -62,7 +76,24 @@ export type RestoreCandidate = {
   replacementId: string;
 };
 
+/** A case whose answer is filed under its old id, to copy under the current one. */
+export type RecoverCandidate = {
+  xrayImageId: string;
+  /** Who holds the case and wrote the answer; the copy goes into their chain. */
+  assignee: string;
+  /** Where the stranded answer lives, and the id it is filed under. */
+  sourceFolder: string;
+  sourceId: string;
+  submittedAt: string | null;
+};
+
+/** An answer whose id is not a live case in the folder it is stored in. */
+export type StrayAnswer = { folder: string; owner: string; item: ItemAnswer };
+
 export type RelinkSkipReason =
+  | "stray-multiple-copies"
+  | "stray-other-answerer"
+  | "completed-no-answer"
   | "replacement-answered"
   | "replacement-not-pending"
   | "assignee-also-answered"
@@ -74,7 +105,9 @@ export type RelinkSkipReason =
 
 export type RelinkSkip = { xrayImageId: string; currentAssignee: string; answeredBy: string[]; reason: RelinkSkipReason };
 
-export type RelinkPlan = { relink: RelinkCandidate[]; restore: RestoreCandidate[]; skipped: RelinkSkip[] };
+export type RelinkPlan = { relink: RelinkCandidate[]; restore: RestoreCandidate[]; recover: RecoverCandidate[]; skipped: RelinkSkip[] };
+
+const EMPTY_PLAN: RelinkPlan = { relink: [], restore: [], recover: [], skipped: [] };
 
 type Answered = { owner: string; item: ItemAnswer };
 
@@ -131,18 +164,66 @@ function planRestore(entry: DistributionEntry, own: Answered, ctx: PlanContext, 
   plan.restore.push({ xrayImageId: entry.xrayImageId, assignee: entry.assignedTo, replacementId: entry.replacedById! });
 }
 
-/** Pure: which cases to return to their answerer, which to restore, and which to report. */
-export function planAnswerRelink(entries: readonly DistributionEntry[], files: readonly EmployeeAnswerFile[]): RelinkPlan {
+/** Submitted stray answers per ORIGINAL id, so `ADHOC-{import}-X` and `X` meet. */
+function straysByOriginalId(strays: readonly StrayAnswer[]): Map<string, StrayAnswer[]> {
+  const byId = new Map<string, StrayAnswer[]>();
+  for (const stray of strays) {
+    if (stray.item.status !== "submitted") continue;
+    const id = originalXrayImageIdAnyImport(stray.item.xrayImageId);
+    byId.set(id, [...(byId.get(id) ?? []), stray]);
+  }
+  return byId;
+}
+
+/** A case with no answer under its own id: recover its stranded answer, or report why not. */
+function planRecover(entry: DistributionEntry, strays: readonly StrayAnswer[], ctx: PlanContext, plan: RelinkPlan): void {
+  const assignee = answerUserKey(entry.assignedTo);
+  const candidates = strays.filter((s) => s.item.xrayImageId !== entry.xrayImageId);
+  const skip = (reason: RelinkSkipReason, owners: string[]): void => {
+    plan.skipped.push({ xrayImageId: entry.xrayImageId, currentAssignee: entry.assignedTo, answeredBy: owners, reason });
+  };
+  if (candidates.length === 0) {
+    if (entry.status === "completed") skip("completed-no-answer", []);
+    return;
+  }
+  const own = candidates.filter((s) => answerUserKey(s.owner) === assignee);
+  if (own.length === 0) return skip("stray-other-answerer", [...new Set(candidates.map((s) => s.owner))].sort());
+  if (ctx.unreadable.has(assignee)) return skip("answers-unverifiable", [own[0]!.owner]);
+  // The same answer can sit in two places (an ad-hoc store and the month it was
+  // merged into); one save time is one answer.
+  const distinct = new Set(own.map((s) => `${s.item.lastSavedAt}|${s.item.submittedAt}`));
+  if (distinct.size > 1) return skip("stray-multiple-copies", [own[0]!.owner]);
+  const source = own[0]!;
+  plan.recover.push({
+    xrayImageId: entry.xrayImageId,
+    assignee: entry.assignedTo,
+    sourceFolder: source.folder,
+    sourceId: source.item.xrayImageId,
+    submittedAt: source.item.submittedAt,
+  });
+}
+
+/** Pure: which cases to return to their answerer, restore, or recover, and which to report. */
+export function planAnswerRelink(
+  entries: readonly DistributionEntry[],
+  files: readonly EmployeeAnswerFile[],
+  strays: readonly StrayAnswer[] = []
+): RelinkPlan {
   const ctx: PlanContext = {
     byCase: answersByCase(files),
     unreadable: new Set(files.filter((f) => f.unreadableSegments?.length).map((f) => answerUserKey(f.username))),
     entriesById: new Map(entries.map((e) => [e.xrayImageId, e])),
   };
   const { byCase, unreadable } = ctx;
-  const plan: RelinkPlan = { relink: [], restore: [], skipped: [] };
+  const strayIndex = straysByOriginalId(strays);
+  const plan: RelinkPlan = { relink: [], restore: [], recover: [], skipped: [] };
   for (const entry of entries) {
     const assignee = answerUserKey(entry.assignedTo);
     const answered = byCase.get(entry.xrayImageId) ?? [];
+    if (answered.length === 0 && entry.status !== "replaced") {
+      planRecover(entry, strayIndex.get(originalXrayImageIdAnyImport(entry.xrayImageId)) ?? [], ctx, plan);
+      continue;
+    }
     const own = answered.find((a) => answerUserKey(a.owner) === assignee);
     if (entry.status === "replaced" && own?.item.status === "submitted") {
       planRestore(entry, own, ctx, plan);
@@ -166,7 +247,31 @@ export function planAnswerRelink(entries: readonly DistributionEntry[], files: r
   return plan;
 }
 
-type MonthState = { plan: RelinkPlan; sampleRows: NonNullable<Awaited<ReturnType<typeof loadSampleMaster>>>["rows"] };
+type MonthState = {
+  plan: RelinkPlan;
+  sampleRows: NonNullable<Awaited<ReturnType<typeof loadSampleMaster>>>["rows"];
+  strays: StrayAnswer[];
+};
+
+/** Answers in `files` whose id is not one of `liveIds`. */
+function straysIn(folder: string, files: readonly EmployeeAnswerFile[], liveIds: ReadonlySet<string>): StrayAnswer[] {
+  return files.flatMap((file) =>
+    file.items
+      .filter((item) => !liveIds.has(item.xrayImageId))
+      .map((item) => ({ folder, owner: item.answeredBy || file.username, item }))
+  );
+}
+
+/** Stray answers in every ad-hoc store: one sample read and one answer scan per store. */
+async function adhocStoreStrays(directoryHandle: DirectoryHandleLike): Promise<StrayAnswer[]> {
+  const out: StrayAnswer[] = [];
+  for (const importId of await listAdhocStoreImportIds(directoryHandle)) {
+    const folder = adhocMonthFolder(importId);
+    const live = new Set(liveSampleRows(await loadSampleMaster(directoryHandle, folder)).map((r) => r.xrayImageId));
+    out.push(...straysIn(folder, await loadAllEmployeeFiles(directoryHandle, folder), live));
+  }
+  return out;
+}
 
 /** Fresh read of the month: the event log is the source of truth, never the current cache. */
 async function readMonthState(directoryHandle: DirectoryHandleLike, monthFolderName: string): Promise<MonthState | null> {
@@ -175,16 +280,37 @@ async function readMonthState(directoryHandle: DirectoryHandleLike, monthFolderN
   const log = await loadDistributionLog(directoryHandle, monthFolderName);
   const current = deriveCurrentDistribution(log, sample.rows);
   const files = await loadAllEmployeeFiles(directoryHandle, monthFolderName);
-  return { plan: planAnswerRelink(current.entries, files), sampleRows: sample.rows };
+  const live = new Set(current.entries.filter((e) => e.status !== "replaced").map((e) => e.xrayImageId));
+  const strays = [...straysIn(monthFolderName, files, live), ...(await adhocStoreStrays(directoryHandle))];
+  return { plan: planAnswerRelink(current.entries, files, strays), sampleRows: sample.rows, strays };
+}
+
+/** Copy each stranded answer under its case's current id, into the assignee's own chain. */
+async function writeRecovered(
+  directoryHandle: DirectoryHandleLike,
+  monthFolderName: string,
+  recover: readonly RecoverCandidate[],
+  strays: readonly StrayAnswer[]
+): Promise<string | null> {
+  for (const c of recover) {
+    const source = strays.find((s) => s.folder === c.sourceFolder && s.item.xrayImageId === c.sourceId)!;
+    const written = await upsertItemAnswer(directoryHandle, monthFolderName, c.assignee, {
+      ...source.item,
+      xrayImageId: c.xrayImageId,
+      answeredBy: c.assignee,
+    });
+    if (!written.ok) return written.error;
+  }
+  return null;
 }
 
 /** Read-only preview for the admin surface. */
 export async function scanAnswerRelink(directoryHandle: DirectoryHandleLike, monthFolderName: string): Promise<RelinkPlan> {
-  return (await readMonthState(directoryHandle, monthFolderName))?.plan ?? { relink: [], restore: [], skipped: [] };
+  return (await readMonthState(directoryHandle, monthFolderName))?.plan ?? EMPTY_PLAN;
 }
 
 export type RelinkResult =
-  | { ok: true; relinked: RelinkCandidate[]; restored: RestoreCandidate[]; skipped: RelinkSkip[] }
+  | { ok: true; relinked: RelinkCandidate[]; restored: RestoreCandidate[]; recovered: RecoverCandidate[]; skipped: RelinkSkip[] }
   | { ok: false; error: string };
 
 /** Re-plan from a fresh read, then return every safe case to its answerer. */
@@ -199,8 +325,17 @@ export async function applyAnswerRelink(
     await ensureMonthWritable(directoryHandle, monthFolderName);
     const state = await readMonthState(directoryHandle, monthFolderName);
     if (!state) return { ok: false, error: L.answer_relink_no_sample };
-    const { relink, restore, skipped } = state.plan;
-    if (relink.length === 0 && restore.length === 0) return { ok: true, relinked: [], restored: [], skipped };
+    const { relink, restore, recover, skipped } = state.plan;
+    if (recover.length > 0) {
+      // Answers before events: a copy is idempotent (a rerun finds the answer
+      // under the current id and plans nothing for that case).
+      const failed = await writeRecovered(directoryHandle, monthFolderName, recover, state.strays);
+      if (failed) return { ok: false, error: failed };
+    }
+    if (relink.length === 0 && restore.length === 0) {
+      if (recover.length > 0) recordRepair(directoryHandle, monthFolderName, actor, actorRole, state.plan);
+      return { ok: true, relinked: [], restored: [], recovered: recover, skipped };
+    }
     // Sample first, events second — executeReplacement's order. Both halves are
     // idempotent, so a failed event append is resumed by simply running again.
     if (restore.length > 0) {
@@ -231,17 +366,27 @@ export async function applyAnswerRelink(
     const appended = await appendDistributionEvents(directoryHandle, monthFolderName, [...relinkEvents, ...restoreEvents]);
     if (!appended.ok) return { ok: false, error: appended.error };
     await refreshDistributionCacheAfterWrite(directoryHandle, monthFolderName, state.sampleRows);
-    void appendWorkspaceAction(directoryHandle, {
-      actor,
-      actorRole,
-      action: "distribution-row-changed",
-      monthFolderName,
-      target: [...relink, ...restore].map((c) => c.xrayImageId).join(","),
-      details: { kind: "answer-relink", cases: relink.length, restored: restore.length },
-    });
-    return { ok: true, relinked: relink, restored: restore, skipped };
+    recordRepair(directoryHandle, monthFolderName, actor, actorRole, state.plan);
+    return { ok: true, relinked: relink, restored: restore, recovered: recover, skipped };
   } catch (error) {
     if (error instanceof MonthClosedError) return { ok: false, error: L.msg_month_closed_write_blocked };
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
   }
+}
+
+function recordRepair(
+  directoryHandle: DirectoryHandleLike,
+  monthFolderName: string,
+  actor: string,
+  actorRole: string,
+  plan: RelinkPlan
+): void {
+  void appendWorkspaceAction(directoryHandle, {
+    actor,
+    actorRole,
+    action: "distribution-row-changed",
+    monthFolderName,
+    target: [...plan.relink, ...plan.restore, ...plan.recover].map((c) => c.xrayImageId).join(","),
+    details: { kind: "answer-relink", cases: plan.relink.length, restored: plan.restore.length, recovered: plan.recover.length },
+  });
 }
