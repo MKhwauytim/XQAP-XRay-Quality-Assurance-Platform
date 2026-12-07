@@ -51,6 +51,7 @@ import { ErrorLogSection } from "./ErrorLogSection";
 import { StorageSection } from "./StorageSection";
 import { DecisionRepairSection } from "./DecisionRepairSection";
 import { AnswerRelinkSection } from "./AnswerRelinkSection";
+import { BlankAnswerSection } from "./BlankAnswerSection";
 import { TemplateRepairSection } from "./TemplateRepairSection";
 import { PopulationRecoverySection } from "./PopulationRecoverySection";
 import { DeleteMonthSection } from "./DeleteMonthSection";
@@ -620,6 +621,7 @@ function SettingsPage() {
       <StorageSection />
       <DecisionRepairSection />
       <AnswerRelinkSection />
+      <BlankAnswerSection />
       <TemplateRepairSection />
       <PopulationRecoverySection />
       <MergeMonthSection />
