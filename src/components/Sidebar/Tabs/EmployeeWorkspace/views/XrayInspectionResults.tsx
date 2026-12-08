@@ -73,7 +73,8 @@ import { certScanStatusFilterProps } from "./certScanColumn";
 import { loadAllMonthsResults } from "./allMonthsResults";
 import { formatMonthFolderShortLabel } from "../../../../../data/population/monthFolder";
 import ResultsTracking from "./ResultsTracking/ResultsTracking";
-import { classifyAnswerState, trackingDoneAt, type TrackingRow } from "../../../../../data/tracking/deadlineTracking";
+import { answerStatusLabel } from "./answerStatusDisplay";
+import { classifyAnswerState, displayAnswerState, trackingDoneAt, type TrackingRow } from "../../../../../data/tracking/deadlineTracking";
 import type { StageAliasMappings } from "../../../../../data/population/populationConfig";
 import { useWorkspaceStageMappings } from "../../../../../hooks/useWorkspaceStageMappings";
 import { useTabActive } from "../../../../../app/tabActiveContext";
@@ -115,6 +116,8 @@ function buildSampleColumns(L: Labels): DataTableCol<DistributionEntry>[] {
         { value: "all",             label: L.status_all },
         { value: L.status_completed, label: L.status_completed },
         { value: L.status_on_hold,   label: L.status_on_hold },
+        { value: L.status_reopened,  label: L.status_reopened },
+        { value: L.status_draft,     label: L.status_draft },
         { value: L.status_pending,   label: L.status_pending },
         { value: L.status_replaced,  label: L.status_replaced },
       ],
@@ -1523,11 +1526,7 @@ function getAnswerStatusLabel(
   template: TemplateSchema | null,
   labels: Labels
 ): string {
-  const state = classifyAnswerState(entryStatus, answer, template);
-  if (state === "completed") return labels.status_completed;
-  if (state === "replaced") return labels.status_replaced;
-  if (state === "hold") return labels.status_on_hold;
-  return labels.status_pending;
+  return answerStatusLabel(displayAnswerState(entryStatus, answer, template), labels);
 }
 
 function formatAnswerValue(field: TemplateField, value: string | number | boolean | null): string | null {

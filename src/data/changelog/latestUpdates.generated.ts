@@ -5,6 +5,13 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v164.11",
+    "date": "2026-12-08",
+    "bucket": "fix",
+    "scope": "workspace",
+    "title": "a case with saved or reopened answers no longer reads «لم تُبدأ»"
+  },
+  {
     "version": "v164.10",
     "date": "2026-12-08",
     "bucket": "enhancement",
@@ -66,12 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "fix",
     "scope": "population",
     "title": "read BI/risk sheets of any size and join BI per X-ray ID"
-  },
-  {
-    "version": "v164.1",
-    "date": "2026-12-03",
-    "bucket": "fix",
-    "scope": "employee-workspace",
-    "title": "Hijri switch converts declaration dates in any Gregorian spelling"
   }
 ];

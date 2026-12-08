@@ -215,6 +215,7 @@ export const DEFAULT_LABELS = {
   status_saving_title: "محفوظة على هذا الجهاز وبانتظار المزامنة مع المجلد المشترك — لا تُغلق المتصفح ولا تمسح بياناته حتى تتحول إلى «مكتملة».",
   status_submitted: "مقدمة",
   status_draft:     "مسودة",
+  status_reopened:  "أُعيد فتحها",
   status_pending:   "لم تُبدأ",
   status_on_hold:   "معلق",
   status_replaced:  "مستبدلة",

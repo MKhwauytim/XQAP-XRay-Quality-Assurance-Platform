@@ -16,6 +16,8 @@ import {
 } from "../../../../../../data/referral/planReassignment";
 import type { StageAliasMappings } from "../../../../../../data/population/populationConfig";
 import type { TemplateSchema } from "../../../../../../data/templates/templateTypes";
+import { displayAnswerState } from "../../../../../../data/tracking/deadlineTracking";
+import { ANSWER_STATUS_BADGE_CLASS, answerStatusLabel } from "../answerStatusDisplay";
 import { resolveTemplateForAnswer } from "../../../../../../data/templates/templateAnswerResolution";
 import type { ColConfig, DataTableCol } from "../../../../../../components/DataTable";
 import {
@@ -64,6 +66,8 @@ export function buildXrayColumns(L: Labels): DataTableCol<DistributionEntry>[] {
       { value: "all",       label: L.status_all },
       { value: "submitted", label: L.status_completed },
       { value: "on_hold",   label: L.status_on_hold },
+      { value: "reopened",  label: L.status_reopened },
+      { value: "draft",     label: L.status_draft },
       { value: "pending",   label: L.status_pending },
       { value: "replaced",  label: L.status_replaced },
     ],
@@ -722,13 +726,9 @@ export function getReferralPreviewValue(
   hijriDates = false
 ): string {
   if (column.id === "answerStatus") {
-    if (entry.status === "replaced") return labels.status_replaced;
     const answer = answersMap.get(`${entry.xrayImageId}::${entry.assignedTo}`);
-    if (answer?.status === "submitted") {
-      const rowTemplate = templatesById ? resolveTemplateForAnswer(answer, templatesById, template) : template;
-      return isNoImageSubmission(answer, rowTemplate) ? labels.status_on_hold : labels.status_completed;
-    }
-    return labels.status_pending;
+    const rowTemplate = answer && templatesById ? resolveTemplateForAnswer(answer, templatesById, template) : template;
+    return answerStatusLabel(displayAnswerState(entry.status, answer, rowTemplate), labels);
   }
 
   const raw = column.accessor(entry);
@@ -767,13 +767,9 @@ export function StatusBadge({
   if (answer?.status === "submitted" && unsynced) {
     return <span className="ew-status-badge ew-badge-saving" title={labels.status_saving_title}>{labels.status_saving}</span>;
   }
-  if (answer?.status === "submitted") {
-    if (isNoImageSubmission(answer, template)) {
-      return <span className="ew-status-badge ew-badge-onhold">{labels.status_on_hold}</span>;
-    }
-    return <span className="ew-status-badge ew-badge-done">{labels.status_completed}</span>;
-  }
-  return <span className="ew-status-badge ew-badge-pending">{labels.status_pending}</span>;
+  const state = displayAnswerState(entryStatus, answer, template);
+  if (state === "replaced") return null;
+  return <span className={`ew-status-badge ${ANSWER_STATUS_BADGE_CLASS[state]}`}>{answerStatusLabel(state, labels)}</span>;
 }
 
 export function ReferralStatsStrip({

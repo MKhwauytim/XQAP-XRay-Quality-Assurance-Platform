@@ -39,6 +39,26 @@ export function classifyAnswerState(
   return "pending";
 }
 
+/**
+ * What a status column shows. Counts and KPIs keep `classifyAnswerState`'s four
+ * states; the display additionally splits its «pending» so a case that HAS
+ * answers never reads «لم تُبدأ»:
+ *   reopened — returned for correction, values kept, waiting to be resubmitted;
+ *   draft    — saved values that were never submitted.
+ */
+export type AnswerDisplayState = AnswerState | "reopened" | "draft";
+
+export function displayAnswerState(
+  entryStatus: string,
+  answer: ItemAnswer | null | undefined,
+  template: TemplateSchema | null,
+): AnswerDisplayState {
+  const state = classifyAnswerState(entryStatus, answer ?? null, template);
+  if (state !== "pending" || !answer) return state;
+  if (answer.history?.some((h) => h.action === "reopened")) return "reopened";
+  return answer.answers.some((a) => a.value !== null && a.value !== "") ? "draft" : "pending";
+}
+
 export type TrackingRow = {
   assignedTo: string;
   state: Exclude<AnswerState, "replaced">;

@@ -5,6 +5,7 @@ import {
   buildTracking,
   dateOfDay,
   classifyAnswerState,
+  displayAnswerState,
   dayTotals,
   finishedThroughDay,
   isWorkDay,
@@ -50,6 +51,28 @@ describe("classifyAnswerState", () => {
   it("a draft or missing answer is pending", () => {
     expect(classifyAnswerState("pending", answer("draft", "لا"), template)).toBe("pending");
     expect(classifyAnswerState("pending", null, template)).toBe("pending");
+  });
+});
+
+describe("displayAnswerState", () => {
+  it("never shows a case with saved answers as not started", () => {
+    expect(displayAnswerState("pending", answer("draft", "نعم"), template)).toBe("draft");
+    const empty = { status: "draft", answers: [{ fieldId: "img", value: null }] } as unknown as ItemAnswer;
+    expect(displayAnswerState("pending", empty, template)).toBe("pending");
+    expect(displayAnswerState("pending", null, template)).toBe("pending");
+  });
+
+  it("a reopened answer waiting for resubmission is «reopened»", () => {
+    const reopened = {
+      ...answer("draft", "نعم"),
+      history: [{ action: "reopened", at: "x", by: "sup", reason: "", previousSubmittedAt: "y" }],
+    } as ItemAnswer;
+    expect(displayAnswerState("pending", reopened, template)).toBe("reopened");
+  });
+
+  it("an entry completed without an answer is completed, and submitted states pass through", () => {
+    expect(displayAnswerState("completed", null, template)).toBe("completed");
+    expect(displayAnswerState("pending", answer("submitted", "لا"), template)).toBe("hold");
   });
 });
 
