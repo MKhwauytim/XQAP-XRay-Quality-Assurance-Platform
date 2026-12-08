@@ -5,6 +5,13 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v164.13",
+    "date": "2026-12-08",
+    "bucket": "enhancement",
+    "scope": "adhoc-import",
+    "title": "rows without L1/L2 results are accepted, and a re-import adds only cases not yet attached for the period"
+  },
+  {
     "version": "v164.12",
     "date": "2026-12-08",
     "bucket": "fix",
@@ -66,12 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "fix",
     "scope": "answers",
     "title": "recover answers stranded under a case's old exceptional id"
-  },
-  {
-    "version": "v164.3",
-    "date": "2026-12-03",
-    "bucket": "fix",
-    "scope": "exceptional cases",
-    "title": "never show an ADHOC- storage key as the X-ray id"
   }
 ];

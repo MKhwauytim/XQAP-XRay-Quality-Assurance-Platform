@@ -8,15 +8,12 @@ describe("ADHOC_FIELD_CATALOG", () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it("requires the identity and both result fields, and nothing else", () => {
-    // L1/L2 are required because `PreparedPopulationRow` types them
-    // `"سليمة" | "اشتباه"` with no representable "unknown" — an unmapped pair
-    // could only be projected as a fabricated clinical result. A bare image list
-    // stays importable because a `{ kind: "constant" }` source satisfies the
-    // requirement; the admin just has to declare the file's value once.
+  it("requires only the identity", () => {
+    // L1/L2 are optional (owner, 2026-12-08): a blank result is stored as ""
+    // ("not yet recorded"), never as an invented verdict.
     expect(
       ADHOC_FIELD_CATALOG.filter((field) => field.required).map((field) => field.key)
-    ).toEqual(["xrayImageId", "xrayLevelOneResult", "xrayLevelTwoResult"]);
+    ).toEqual(["xrayImageId"]);
     // `stage` IS required in the Population catalog, and deliberately is not
     // here: it has no strict union downstream, so an empty one is representable.
     expect(getAdhocField(ADHOC_FIELD_CATALOG, "stage")?.required).toBe(false);

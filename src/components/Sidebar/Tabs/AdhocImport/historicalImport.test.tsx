@@ -103,11 +103,11 @@ const REVIEWER_HEADER = "المراجع";
 const DATE_HEADER = "تاريخ المراجعة";
 
 /** Two rows, two different reviewers, and no "عدد الطرود" column. */
-function tsv(firstReviewer: string, secondReviewer: string): string {
+function tsv(firstReviewer: string, secondReviewer: string, idPrefix = "XR"): string {
   return [
     ["معرف الأشعة", REVIEWER_HEADER, DATE_HEADER, "النتيجة", "ملاحظات"].join("\t"),
-    ["XR-1", firstReviewer, "2024-03-05", "مطابق", "لا توجد ملاحظات"].join("\t"),
-    ["XR-2", secondReviewer, "2024-03-06", "غير مطابق", "أعيد الفحص"].join("\t"),
+    [`${idPrefix}-1`, firstReviewer, "2024-03-05", "مطابق", "لا توجد ملاحظات"].join("\t"),
+    [`${idPrefix}-2`, secondReviewer, "2024-03-06", "غير مطابق", "أعيد الفحص"].join("\t"),
   ].join("\n");
 }
 
@@ -179,6 +179,8 @@ function completeMapping(): void {
 }
 
 async function goToReview(): Promise<void> {
+  // "next" waits for the earlier-imports check to load.
+  await waitFor(() => expect(screen.getByRole("button", { name: L.adhoc_wizard_next })).not.toBeDisabled());
   fireEvent.click(screen.getByRole("button", { name: L.adhoc_wizard_next }));
   await screen.findByRole("heading", { name: L.adhoc_hist_panel_title });
 }
@@ -397,7 +399,9 @@ describe("AdhocImportTab — committing a historical import", () => {
   });
 
   it("re-running the same import writes nothing new and says so", async () => {
-    await walkToHistoricalReview();
+    // Fresh ids: the earlier test already attached XR-1/XR-2 for this month,
+    // and a NEW import now skips cases another import attached for the period.
+    await walkToHistoricalReview(tsv("jalgahamdi", "hihaloraini", "RR"));
 
     fireEvent.click(screen.getByRole("button", { name: L.adhoc_hist_import_button }));
     await screen.findByText(fill(L.adhoc_hist_import_success, { count: "2" }));

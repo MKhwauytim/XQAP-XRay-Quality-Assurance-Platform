@@ -163,46 +163,42 @@ describe("projectToDistributionRow", () => {
     expect(prepared.xrayLevelTwoResult).toBe("سليمة");
   });
 
-  it("throws rather than substituting a result when L1 or L2 never resolved", () => {
-    // The whole point of requiring the two fields: there is no representable
-    // "unknown" on PreparedPopulationRow, so any value picked here would render
-    // in the reviewer's table as though a person had recorded it. A caller that
-    // skipped validation gets an exception, not a fabricated clinical result.
-    expect(() =>
-      projectToDistributionRow("adh-1", bareRow("s1:2", "XR-1"), ADHOC_FIELD_CATALOG, 0)
-    ).toThrow(/xrayLevelOneResult/);
+  it("stores a result that never resolved as \"\" (not yet recorded), never an invented verdict", () => {
+    // Owner, 2026-12-08: a case without results still enters. There is no
+    // representable "unknown" verdict, so the row carries "" — every reader
+    // shows that as «لم تُسجَّل» — and never «سليمة» or «اشتباه».
+    const bare = projectToDistributionRow("adh-1", bareRow("s1:2", "XR-1"), ADHOC_FIELD_CATALOG, 0);
+    expect(bare.xrayLevelOneResult).toBe("");
+    expect(bare.xrayLevelTwoResult).toBe("");
 
-    // L2 alone is just as fatal as both.
-    expect(() =>
-      projectToDistributionRow(
-        "adh-1",
-        bareRow("s1:3", "XR-2", { xrayLevelOneResult: "سليمة" }),
-        ADHOC_FIELD_CATALOG,
-        0
-      )
-    ).toThrow(/xrayLevelTwoResult/);
+    const half = projectToDistributionRow(
+      "adh-1",
+      bareRow("s1:3", "XR-2", { xrayLevelOneResult: "سليمة" }),
+      ADHOC_FIELD_CATALOG,
+      0
+    );
+    expect(half.xrayLevelOneResult).toBe("سليمة");
+    expect(half.xrayLevelTwoResult).toBe("");
   });
 
-  it("refuses a stored value the catalog does not offer instead of letting it through as a result", () => {
-    // `mapped` is a plain string bag — a hand-edited record, or one written
-    // against an older catalog, can hold anything. It must not reach
-    // PreparedPopulationRow's `"سليمة" | "اشتباه"` union verbatim, and it must
-    // not quietly become the other option either.
-    expect(() =>
-      projectToDistributionRow(
-        "adh-1",
-        row("s1:2", "XR-1", { xrayLevelOneResult: "غير معروف" }),
-        ADHOC_FIELD_CATALOG,
-        0
-      )
-    ).toThrow(/xrayLevelOneResult/);
+  it("never lets a stored value the catalog does not offer through as a result", () => {
+    // `mapped` is a plain string bag — a hand-edited record can hold anything.
+    // It must not reach the `"سليمة" | "اشتباه"` union verbatim, nor quietly
+    // become the other option.
+    const projected = projectToDistributionRow(
+      "adh-1",
+      row("s1:2", "XR-1", { xrayLevelOneResult: "غير معروف" }),
+      ADHOC_FIELD_CATALOG,
+      0
+    );
+    expect(projected.xrayLevelOneResult).toBe("");
   });
 });
 
 /**
  * The two halves of "a file with no result columns is still importable":
  * the admin declares the value once and every row carries it, or nobody
- * declares it and every row is visibly rejected before assignment.
+ * declares it and every row enters with its results not yet recorded ("").
  */
 describe("a bare image list", () => {
   const BARE_TABLE: SourceTable = {
@@ -252,20 +248,15 @@ describe("a bare image list", () => {
     expect(written.map((r) => r.xrayLevelTwoResult)).toEqual(["سليمة", "سليمة"]);
   });
 
-  it("invalidates every row when nobody declares one, so the rejection is operator-visible", async () => {
+  it("accepts every row when nobody declares one, with the results not yet recorded", async () => {
     const root = createMemoryDirectory();
     await createWorkspaceStructure(root, "admin");
     const rows = project({ kind: "none" });
 
-    expect(rows.map((r) => r.validation.valid)).toEqual([false, false]);
-    const reason = rows[0].validation.valid === false ? rows[0].validation.reason : "";
-    expect(reason).toContain("نتيجة المستوى الأول");
-
-    // And the bridge skips them rather than throwing: an invalid row is never
-    // projected, so the admin sees a rejection count, not a crashed screen.
-    const written = await ensureAdhocSampleMaster(root, record("adh-bare", rows));
-    expect(written).toEqual([]);
-    expect((await loadSampleMaster(root, adhocMonthFolder("adh-bare")))?.rows).toEqual([]);
+    expect(rows.map((r) => r.validation.valid)).toEqual([true, true]);
+    await ensureAdhocSampleMaster(root, record("adh-bare", rows));
+    const stored = (await loadSampleMaster(root, adhocMonthFolder("adh-bare")))?.rows ?? [];
+    expect(stored.map((r) => [r.xrayLevelOneResult, r.xrayLevelTwoResult])).toEqual([["", ""], ["", ""]]);
   });
 });
 

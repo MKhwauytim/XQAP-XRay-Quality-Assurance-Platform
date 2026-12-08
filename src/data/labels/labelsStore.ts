@@ -1713,6 +1713,8 @@ export const DEFAULT_LABELS = {
   adhoc_wizard_next:                "التالي",
   adhoc_wizard_back:                "السابق",
   adhoc_wizard_cancel:              "إلغاء الاستيراد",
+  adhoc_wizard_checking_attached:   "جارٍ التحقق من الحالات المرفقة سابقاً لنفس الفترة…",
+  adhoc_wizard_attached_check_failed: "تعذّر التحقق من الحالات المرفقة سابقاً — قد تظهر حالات مكررة؛ راجع الصفوف قبل الحفظ.",
   adhoc_wizard_blocked_required:    "لا يمكن المتابعة: توجد حقول إلزامية غير مرتبطة بعمود أو بقيمة ثابتة.",
   adhoc_wizard_blocked_no_table:    "اختر ملفاً أو الصق جدولاً أولاً.",
 
@@ -1744,7 +1746,7 @@ export const DEFAULT_LABELS = {
   // workbench previews one sheet at a time while binding for all of them.
   adhoc_step2_shared_mapping_note:  "تُطبَّق المطابقة نفسها على كل الأوراق المختارة.",
   adhoc_step2_preview_sheet_label:  "الورقة المعروضة",
-  adhoc_map_result_constant_hint:   "لا يحتوي الملف على عمود للنتيجة؟ فعّل «استخدام قيمة ثابتة» وأعلن القيمة مرة واحدة لكل الصفوف.",
+  adhoc_map_result_constant_hint:   "لا يحتوي الملف على عمود للنتيجة؟ اتركه فارغاً فتُقبل الحالات بنتيجة «لم تُسجَّل»، أو فعّل «استخدام قيمة ثابتة» لكل الصفوف.",
 
   // Step 3 — review + assignment.
   adhoc_review_note:                "الصفوف أدناه ناتجة عن المطابقة التي اعتمدتها في الخطوة السابقة. الصفوف غير الصالحة لا يمكن تعيينها، ويوضّح عمود الصلاحية سبب رفض كل صف.",

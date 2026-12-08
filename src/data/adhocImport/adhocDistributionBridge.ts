@@ -109,13 +109,11 @@ function sourceLocation(rowKey: string): { sheetName: string; rowNumber: number 
 }
 
 /**
- * An L1/L2 result that is guaranteed present, or a thrown programmer error.
- *
- * Never a fallback value: see this module's note on why a substituted result is
- * worse than a failed projection. Callers filter on `validation.valid`, and the
- * catalog requires both fields, so reaching the throw means a caller skipped
- * validation or a record was hand-edited — both bugs, neither an operator
- * mistake to paper over.
+ * An L1/L2 result: the validated value, or "" ("not yet recorded") when the
+ * import's catalog lets the field be blank. Never an invented verdict. Older
+ * import records snapshot a catalog that required both fields; for those,
+ * reaching the throw means a caller skipped validation or a record was
+ * hand-edited.
  */
 function requiredResult(
   row: AdhocRow,
@@ -154,14 +152,9 @@ function requiredResult(
  * `xrayLevelTwoResult` are typed `"سليمة" | "اشتباه"` and read by 25 non-test
  * files, so there is no representable "unknown" — which means a row arriving
  * without them could only be given a made-up clinical result, one that renders
- * in an employee's table exactly as if a reviewer had recorded it. Rather than
- * pick a placeholder, the catalog marks both fields required and a
- * `{ kind: "constant" }` source satisfies that requirement, so a bare image list
- * is still importable: the admin declares the file's value once, it is recorded
- * on the import, and it is attributable to a person. An unresolved value can
- * therefore only reach this function through a programmer error, and it throws
- * rather than substituting one. (Widening the union to allow null is the
- * tier-3 alternative the plan weighed and rejected.)
+ * in an employee's table exactly as if a reviewer had recorded it. A blank
+ * result is therefore stored as "" ("not yet recorded"), which every reader
+ * already shows as «لم تُسجَّل», and never as a placeholder verdict.
  */
 export function projectToDistributionRow(
   importId: string,

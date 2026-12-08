@@ -166,6 +166,7 @@ describe("AdhocImportTab — wizard progression", () => {
     declareConstant("نتيجة المستوى الأول", "سليمة");
     declareConstant("نتيجة المستوى الثاني", "اشتباه");
 
+    await waitFor(() => expect(screen.getByRole("button", { name: L.adhoc_wizard_next })).not.toBeDisabled());
     fireEvent.click(screen.getByRole("button", { name: L.adhoc_wizard_next }));
 
     // Step 3: both pasted rows projected and reviewable.
@@ -182,26 +183,29 @@ describe("AdhocImportTab — wizard progression", () => {
     expect(screen.getByRole("heading", { name: L.adhoc_assign_title })).toBeInTheDocument();
   });
 
-  it("blocks step 2 → 3 while a required field is unmapped, and the constant unblocks it", async () => {
+  it("lets a file with no result columns through — every row is accepted with results not yet recorded", async () => {
     await renderTab("admin");
     await startPasteWizard();
     fireEvent.click(screen.getByRole("button", { name: L.adhoc_wizard_next }));
 
-    // The pasted file carries no result column, so both required result fields
-    // are unmapped after auto-detection.
+    // The pasted file carries no result column. That no longer blocks (owner,
+    // 2026-12-08); the hint still says how to declare one if the admin wants to.
     await screen.findByRole("heading", { name: L.adhoc_map_title });
-    expect(screen.getByRole("button", { name: L.adhoc_wizard_next })).toBeDisabled();
-    expect(screen.getByText(L.adhoc_wizard_blocked_required)).toBeInTheDocument();
-    // …and the escape hatch is named on screen rather than left to be discovered.
     expect(screen.getByText(L.adhoc_map_result_constant_hint)).toBeInTheDocument();
+    expect(screen.queryByText(L.adhoc_wizard_blocked_required)).toBeNull();
 
-    declareConstant("نتيجة المستوى الأول", "سليمة");
-    // One of the two is still unmapped — still blocked.
-    expect(screen.getByRole("button", { name: L.adhoc_wizard_next })).toBeDisabled();
-
-    declareConstant("نتيجة المستوى الثاني", "اشتباه");
-    expect(screen.getByRole("button", { name: L.adhoc_wizard_next })).not.toBeDisabled();
-    expect(screen.queryByText(L.adhoc_map_result_constant_hint)).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", { name: L.adhoc_wizard_next })).not.toBeDisabled());
+    fireEvent.click(screen.getByRole("button", { name: L.adhoc_wizard_next }));
+    expect(await screen.findByText(L.adhoc_review_note)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        L.adhoc_review_summary
+          .replace("{total}", "2")
+          .replace("{valid}", "2")
+          .replace("{invalid}", "0")
+          .replace("{excluded}", "0")
+      )
+    ).toBeInTheDocument();
   });
 
   it("keeps a hand-edited mapping when stepping back from the review step", async () => {

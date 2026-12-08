@@ -15,25 +15,21 @@
  * wherever one exists, because a later step projects a mapped row onto that
  * type and a renamed key would land the value nowhere.
  *
- * Required fields: `xrayImageId`, `xrayLevelOneResult`, `xrayLevelTwoResult`.
+ * Required field: `xrayImageId` only.
  *
  * The Population catalog also marks `stage` required and v1 inherited that,
  * which made a perfectly legitimate `kind: "sample"` import (a bare list of
  * images to be reviewed) fail every row over a field the file has no reason to
  * carry. `stage` is therefore an ordinary optional field here.
  *
- * `xrayLevelOneResult` and `xrayLevelTwoResult` stay required, and the
- * distinction from `stage` is deliberate: both are
- * typed `"سليمة" | "اشتباه"` on `PreparedPopulationRow` with no representable
- * "unknown", so a row that reaches projection without them has to be given a
- * value — and any value the app picks is a fabricated clinical result that
- * renders in an employee's table as though a reviewer recorded it. Requiring
- * them does not force a column to exist: a `{ kind: "constant" }` source
- * satisfies the requirement, and that is the whole point. The admin declares
- * "every row in this file is سليمة" ONCE, it is recorded on the import, and it
- * is attributable to a person. Leaving the fields optional made that declaration
- * merely available; requiring them makes it mandatory, which is the only version
- * that cannot silently invent a result.
+ * `xrayLevelOneResult` and `xrayLevelTwoResult` are optional too (owner,
+ * 2026-12-08: a 290-row استثنائية file must enter as 290, not 270 because 20
+ * rows had no results yet). A blank result is stored as "" — "not recorded
+ * yet" — never as an invented verdict; that is the same rule «إضافة حالات من
+ * ملف إكسل إلى شهر» has used since v159.2, and the projection already handles it
+ * (`requiredResult` in adhocDistributionBridge.ts). A non-blank value that is
+ * neither «سليمة» nor «اشتباه» is still refused, because the value-mapping step
+ * can fix it and silently dropping it would lose what the file said.
  */
 
 import type { AdhocField } from "./adhocImportModel";
@@ -134,9 +130,7 @@ export const ADHOC_FIELD_CATALOG: AdhocField[] = [
   {
     key: "xrayLevelOneResult",
     labelAr: "نتيجة المستوى الأول",
-    // Satisfiable by a constant — see the module header. Required so that an
-    // unmapped pair fails loudly at review time instead of being invented.
-    required: true,
+    required: false,
     kind: "enum",
     options: RESULT_OPTIONS,
     seedAliases: [
@@ -150,8 +144,7 @@ export const ADHOC_FIELD_CATALOG: AdhocField[] = [
   {
     key: "xrayLevelTwoResult",
     labelAr: "نتيجة المستوى الثاني",
-    // Satisfiable by a constant — see `xrayLevelOneResult` above.
-    required: true,
+    required: false,
     kind: "enum",
     options: RESULT_OPTIONS,
     seedAliases: [
@@ -266,14 +259,11 @@ export const ADHOC_FIELD_CATALOG: AdhocField[] = [
 ];
 
 /**
- * «إضافة حالات من ملف إكسل إلى شهر» (v159.2, owner 2026-11-01): the same
- * catalog, but the L1/L2 results may be blank. Such a case enters the month's
- * sample with "" results ("not yet recorded"); the admin fills them later by
- * re-uploading the file with the results, which fills the blanks in place.
+ * «إضافة حالات من ملف إكسل إلى شهر» (v159.2): the same catalog. A case with
+ * blank results enters with "" ("not yet recorded"); re-uploading the file with
+ * the results fills the blanks in place.
  */
-export const EXCEL_INTO_MONTH_FIELD_CATALOG: AdhocField[] = ADHOC_FIELD_CATALOG.map((field) =>
-  field.key === "xrayLevelOneResult" || field.key === "xrayLevelTwoResult" ? { ...field, required: false } : field
-);
+export const EXCEL_INTO_MONTH_FIELD_CATALOG: AdhocField[] = ADHOC_FIELD_CATALOG;
 
 /**
  * Fields «إضافة حالات من ملف إكسل إلى شهر» may fill on a re-upload when the
