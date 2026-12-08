@@ -95,6 +95,7 @@ import {
 import {
   getPendingReferralIds,
   getPendingReplacementIds,
+  hasPendingTransferOnCase,
   loadReferralLog,
   loadReplacementLog,
 } from "../../../../../data/referral/referralStorage";
@@ -474,11 +475,15 @@ export function createSaveAnswerHandler(deps: {
    *  else, and unseen by the approval's own answered check while it is still
    *  in this browser's outbox (field report 2026-12-01). */
   hasOwnPendingRequest?: (xrayImageId: string) => boolean;
+  /** The same question asked of the share right before saving, for the case's
+   *  assignee and in the case's own folder — see `hasPendingTransferOnCase`. */
+  hasPendingRequestOnDisk?: (xrayImageId: string, assignee: string) => Promise<boolean>;
 }) {
   const {
     directoryHandle, username, role, activeTpl, selMonth,
     canSubmitAnswers, canAnswerOnBehalf, setAnswers, setStatusMsg,
     ownBroadcastRef, setDirtyEntryId, recordLocalSubmission, markUnsynced, hasOwnPendingRequest,
+    hasPendingRequestOnDisk,
   } = deps;
   return async function handleSave(
     entry: DistributionEntry, ans: FieldAnswer[]
@@ -504,7 +509,8 @@ export function createSaveAnswerHandler(deps: {
       setStatusMsg({ type: "error", text });
       return { ok: false, message: text };
     }
-    if (forUser === username && hasOwnPendingRequest?.(xrayImageId)) {
+    if ((forUser === username && hasOwnPendingRequest?.(xrayImageId))
+      || (await hasPendingRequestOnDisk?.(xrayImageId, forUser))) {
       const text = getLabels().ew_answer_blocked_pending_request;
       setStatusMsg({ type: "error", text });
       return { ok: false, message: text };
@@ -1605,6 +1611,13 @@ export default function XrayReferrals({ directoryHandle }: Props) {
     canSubmitAnswers, canAnswerOnBehalf, setAnswers, setStatusMsg,
     ownBroadcastRef: ownAnswerBroadcastRef, setDirtyEntryId, recordLocalSubmission: localSubmissions.record, markUnsynced,
     hasOwnPendingRequest: (id) => pendingReferralIds.has(id) || pendingReplacementIds.has(id),
+    // An unreachable share must not block saving into the outbox; the
+    // in-memory check above still applies then.
+    hasPendingRequestOnDisk: (id, assignee) =>
+      hasPendingTransferOnCase(directoryHandle, folderForRow(id), assignee, id).catch((error: unknown) => {
+        logError("xrayReferrals:hasPendingTransferOnCase", error);
+        return false;
+      }),
   });
 
   // Both reopen handlers live at module scope (createReopenHandlers, above) to

@@ -37,7 +37,7 @@ vi.mock("../../../../../data/answers/answerDraftStore", async (orig) => ({
 
 import { createSaveAnswerHandler } from "./XrayReferrals";
 
-function setup(assignedTo = "alice", pendingRequestIds: string[] = []) {
+function setup(assignedTo = "alice", pendingRequestIds: string[] = [], onDisk: (id: string, assignee: string) => Promise<boolean> = async () => false) {
   const setAnswers = vi.fn();
   const setStatusMsg = vi.fn();
   const handler = createSaveAnswerHandler({
@@ -54,6 +54,7 @@ function setup(assignedTo = "alice", pendingRequestIds: string[] = []) {
     setDirtyEntryId: vi.fn(),
     recordLocalSubmission: vi.fn(),
     hasOwnPendingRequest: (id: string) => pendingRequestIds.includes(id),
+    hasPendingRequestOnDisk: onDisk,
   });
   const entry = { xrayImageId: "img1", assignedTo } as unknown as DistributionEntry;
   return { handler, entry, setAnswers, setStatusMsg };
@@ -128,6 +129,21 @@ describe("createSaveAnswerHandler with a pending transfer/replacement request", 
     expect(m.submitAnswerLocalFirst).not.toHaveBeenCalled();
     expect(m.upsertItemAnswer).not.toHaveBeenCalled();
     expect(setAnswers).not.toHaveBeenCalled();
+  });
+
+  // Field report 2026-12-08: the request was not in the list loaded with the page
+  // (filed later on another PC, or filed in an exceptional case's own folder).
+  it("refuses when only the fresh read of the share finds the request", async () => {
+    const onDisk = vi.fn(async (id: string, assignee: string) => id === "img1" && assignee === "alice");
+    const { handler, entry } = setup("alice", [], onDisk);
+    expect(await handler(entry, [])).toEqual({ ok: false, message: getLabels().ew_answer_blocked_pending_request });
+    expect(m.submitAnswerLocalFirst).not.toHaveBeenCalled();
+  });
+
+  it("refuses a supervisor answering on behalf while the assignee's request is pending", async () => {
+    const { handler, entry } = setup("bob", [], async (_id, assignee) => assignee === "bob");
+    expect(await handler(entry, [])).toEqual({ ok: false, message: getLabels().ew_answer_blocked_pending_request });
+    expect(m.upsertItemAnswerOnBehalf).not.toHaveBeenCalled();
   });
 
   it("still saves a case with no pending request", async () => {

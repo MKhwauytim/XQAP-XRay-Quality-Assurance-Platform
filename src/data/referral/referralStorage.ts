@@ -178,6 +178,26 @@ export function getPendingReferralIds(log: ReferralLog, fromEmployee: string): S
   return ids;
 }
 
+/**
+ * Whether `assignee` has a transfer or replacement request on `xrayImageId`
+ * still awaiting a decision, read fresh from the case's own folder. Every such
+ * request is filed in the assignee's own queue (`fromEmployee` /
+ * `employeeUsername`), whoever submitted it, so that one queue answers it.
+ * Answering such a case strands the answer once the request is approved
+ * (field report 2026-12-08), and an in-memory list loaded with the page misses
+ * a request filed later on another PC, or filed in an ad-hoc store's folder.
+ */
+export async function hasPendingTransferOnCase(
+  directoryHandle: DirectoryHandleLike,
+  monthFolderName: string,
+  assignee: string,
+  xrayImageId: string
+): Promise<boolean> {
+  const { referrals, replacements } = await loadRequestLogs(directoryHandle, monthFolderName, { scopeToUser: assignee });
+  return getPendingReferralIds(referrals, assignee).has(xrayImageId)
+    || getPendingReplacementIds(replacements, assignee).has(xrayImageId);
+}
+
 /** Returns the set of xrayImageIds (the ORIGINAL, being-replaced id) that are
  *  currently in a pending replacement request from the given employee. */
 export function getPendingReplacementIds(log: ReplacementLog, employeeUsername: string): Set<string> {
