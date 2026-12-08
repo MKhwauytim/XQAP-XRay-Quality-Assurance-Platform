@@ -1850,6 +1850,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
         labels={L}
         canManage={canManagePendingCorrections}
         onChanged={() => loadData({ silent: true })}
+        folderForEntry={(entry) => folderForRow(entry.xrayImageId)}
       />
 
       {statusMsg && (

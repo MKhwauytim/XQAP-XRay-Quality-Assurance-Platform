@@ -1223,8 +1223,13 @@ async function resolveSeed(
 }
 
 /** What one of the four write functions wants to happen, given the CURRENT (freshly-folded) item. */
+type AnswerEventDraft = Omit<AnswerEvent, "eventId" | "eventAt" | "answeredBy">;
+
+/** `events` is a batch for one employee in ONE append (bulk reopen): never
+ *  queued for replay, since only a single full save can be (`pendingEligible`). */
 type AnswerWriteDecision =
-  | { event: Omit<AnswerEvent, "eventId" | "eventAt" | "answeredBy"> }
+  | { event: AnswerEventDraft }
+  | { events: AnswerEventDraft[] }
   | { skip: true };
 
 /**
@@ -1321,7 +1326,7 @@ async function decideFromSeededCache(
   monthFolderName: string,
   username: string,
   xrayImageId: string,
-  build: (ctx: { previous: ItemAnswer | undefined }) => AnswerWriteDecision
+  build: WriteBuild
 ): Promise<{ previous: ItemAnswer | undefined; decision: AnswerWriteDecision } | null> {
   const entry = getAnswerEventsCacheEntry(directoryHandle, monthFolderName);
   if (!entry) return null;
@@ -1340,7 +1345,7 @@ async function decideFromSeededCache(
     }
     const folded = foldEmployeeEvents(ownEvents, { legacySeed, username, monthFolderName });
     const previous = folded.file.items.find((item) => item.xrayImageId === xrayImageId);
-    return { previous, decision: build({ previous }) };
+    return { previous, decision: build({ previous, items: folded.file.items }) };
   } catch {
     return null;
   }
@@ -1358,7 +1363,7 @@ type DecidedWrite = {
   decision: AnswerWriteDecision;
 };
 
-type WriteBuild = (ctx: { previous: ItemAnswer | undefined }) => AnswerWriteDecision;
+type WriteBuild = (ctx: { previous: ItemAnswer | undefined; items: readonly ItemAnswer[] }) => AnswerWriteDecision;
 
 /**
  * Thrown inside a write attempt when the month is mid-migration (`v1-migrating`):
@@ -1463,7 +1468,7 @@ async function decideV1Write(
   );
   const foldedNow = foldEmployeeEvents(seedEvent ? [...ownEvents, seedEvent] : ownEvents, { legacySeed, username, monthFolderName });
   const previous = foldedNow.file.items.find((item) => item.xrayImageId === xrayImageId);
-  return { parentDir, appendConfig: config, writer, listedNames: listedAnswerSegmentNames(directoryHandle, monthFolderName), seedEvent, blind: false, previous, decision: build({ previous }) };
+  return { parentDir, appendConfig: config, writer, listedNames: listedAnswerSegmentNames(directoryHandle, monthFolderName), seedEvent, blind: false, previous, decision: build({ previous, items: foldedNow.file.items }) };
 }
 
 /**
@@ -1500,7 +1505,7 @@ async function decideFromAssigneeCache(
     });
     if (folded.kind === "late") return null;
     const previous = folded.result.file.items.find((item) => item.xrayImageId === xrayImageId);
-    return { previous, decision: build({ previous }), listedNames: state.listedSegmentNames };
+    return { previous, decision: build({ previous, items: folded.result.file.items }), listedNames: state.listedSegmentNames };
   } catch {
     return null;
   }
@@ -1528,7 +1533,7 @@ async function decideV2Write(
   if (state.result.seeded) setLegacySeedMemo(directoryHandle, monthFolderName, assignee, state.legacySeed);
   const { seedEvent } = await resolveSeed(directoryHandle, monthFolderName, assignee, state.result.seeded, eventId, eventAt);
   const previous = state.result.file.items.find((item) => item.xrayImageId === xrayImageId);
-  return { ...target, listedNames: state.liveSegmentNames, seedEvent, blind: false, previous, decision: build({ previous }) };
+  return { ...target, listedNames: state.liveSegmentNames, seedEvent, blind: false, previous, decision: build({ previous, items: state.result.file.items }) };
 }
 
 /**
@@ -1552,7 +1557,7 @@ async function performAnswerWrite(
   monthFolderName: string,
   username: string,
   xrayImageId: string,
-  build: (ctx: { previous: ItemAnswer | undefined }) => AnswerWriteDecision,
+  build: WriteBuild,
   telemetryAction: string,
   options: { blindAppendWhenSeeded?: boolean; identity?: OutboxIdentity } = {}
 ): Promise<{ ok: true } | { ok: false; error: string }> {
@@ -1637,10 +1642,20 @@ async function performAnswerWrite(
     ));
     if ("skip" in decided.decision) return { ok: true as const };
 
-    const event: AnswerEvent = { ...decided.decision.event, eventId, eventAt, answeredBy: username };
-    const batch = decided.seedEvent ? [decided.seedEvent, event] : [event];
-    mirrorCandidate = candidateFor(event, decided.previous);
-    pendingEligible = event.eventType === "item-saved";
+    let events: AnswerEvent[];
+    if ("events" in decided.decision) {
+      if (decided.decision.events.length === 0) return { ok: true as const };
+      // Distinct ids so the fold keeps every one; the first reuses the call's id.
+      events = decided.decision.events.map((draft, index) => ({
+        ...draft, eventId: index === 0 ? eventId : crypto.randomUUID(), eventAt, answeredBy: username,
+      }));
+    } else {
+      const event: AnswerEvent = { ...decided.decision.event, eventId, eventAt, answeredBy: username };
+      events = [event];
+      mirrorCandidate = candidateFor(event, decided.previous);
+      pendingEligible = event.eventType === "item-saved";
+    }
+    const batch = decided.seedEvent ? [decided.seedEvent, ...events] : events;
     // The v1 decide step reads the whole month (slow on the share); an admin
     // migration may have started — or committed — since the layout probe
     // above. Re-check right before the flat append and defer exactly like a
@@ -1669,8 +1684,8 @@ async function performAnswerWrite(
     // item for a save, and a skip decision has nothing to lose).
     if (!mirrorCandidate) {
       try {
-        const fallback = build({ previous: undefined });
-        if (!("skip" in fallback)) {
+        const fallback = build({ previous: undefined, items: [] });
+        if ("event" in fallback) {
           mirrorCandidate = candidateFor({ ...fallback.event, eventId, eventAt, answeredBy: username }, undefined);
           pendingEligible = fallback.event.eventType === "item-saved";
         }
@@ -2118,6 +2133,57 @@ export async function reopenItemAnswer(
     },
     "answer-reopen"
   );
+}
+
+/**
+ * `reopenItemAnswer` for many of one employee's items in ONE read and ONE
+ * append, instead of a full read-decide-append per item (bulk reopen took 1-2
+ * hours for ~1,000 cases, field report 2026-12-08). Same per-item rule: only a
+ * `submitted` item gets an `item-reopened` event; any other id is skipped, so
+ * a re-run after an interruption reopens only what is still left.
+ *
+ * Returns the ids that were submitted when decided (each carrying the
+ * `submittedAt` it had, which keys the distribution `reopened` event's replay
+ * guard), and the rest as skipped.
+ */
+export async function reopenItemAnswers(
+  directoryHandle: DirectoryHandleLike,
+  monthFolderName: string,
+  username: string,
+  xrayImageIds: readonly string[],
+  reopenedBy: string,
+  reason: string
+): Promise<
+  | { ok: true; reopened: { xrayImageId: string; previousSubmittedAt: string | null }[]; skipped: string[] }
+  | { ok: false; error: string }
+> {
+  const wanted = new Set(xrayImageIds);
+  let reopened: { xrayImageId: string; previousSubmittedAt: string | null }[] = [];
+  const result = await performAnswerWrite(
+    directoryHandle,
+    monthFolderName,
+    username,
+    xrayImageIds[0] ?? "",
+    ({ items }) => {
+      reopened = items
+        .filter((item) => wanted.has(item.xrayImageId) && item.status === "submitted")
+        .map((item) => ({ xrayImageId: item.xrayImageId, previousSubmittedAt: item.submittedAt }));
+      if (reopened.length === 0) return { skip: true };
+      return {
+        events: reopened.map(({ xrayImageId }) => ({
+          eventType: "item-reopened" as const,
+          eventBy: reopenedBy,
+          authority: "supervisor" as const,
+          xrayImageId,
+          reason,
+        })),
+      };
+    },
+    "answer-reopen-batch"
+  );
+  if (!result.ok) return result;
+  const done = new Set(reopened.map((r) => r.xrayImageId));
+  return { ok: true, reopened, skipped: xrayImageIds.filter((id) => !done.has(id)) };
 }
 
 /**

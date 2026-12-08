@@ -30,6 +30,7 @@ import {
   parseImportRows,
   type CorrectionPreview,
 } from "../../../../../../data/population/populationCorrections";
+import { useUnloadGuard } from "../../../../../../hooks/useUnloadGuard";
 import { bulkReopenPendingItems } from "../../../../../../data/answers/pendingBulkReopen";
 import { appendWorkspaceAction } from "../../../../../../data/audit/actionLog";
 import { logError } from "../../../../../../data/storage/errorLogger";
@@ -58,6 +59,8 @@ type Props = {
   labels: Labels;
   canManage: boolean;
   onChanged: () => Promise<void>;
+  /** The folder a case's answer lives in (an exceptional case has its own store). */
+  folderForEntry?: (entry: DistributionEntry) => string;
 };
 
 function ImportPreviewBody({
@@ -129,13 +132,16 @@ function ImportPreviewBody({
 
 export default function PendingCorrections({
   directoryHandle, monthFolderName, entries, answersMap, template, templatesById,
-  username, role, labels: L, canManage, onChanged,
+  username, role, labels: L, canManage, onChanged, folderForEntry,
 }: Props) {
   const [importOpen, setImportOpen] = useState(false);
   const [importState, setImportState] = useState<ImportState>({ phase: "idle" });
   const [reopenConfirmOpen, setReopenConfirmOpen] = useState(false);
   const [reopenBusy, setReopenBusy] = useState(false);
   const [reopenMsg, setReopenMsg] = useState<string | null>(null);
+  const [reopenFailures, setReopenFailures] = useState<string[]>([]);
+  // Closing or reloading the tab stops the run between employees; warn first.
+  useUnloadGuard(reopenBusy);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const workerRef = useRef<Worker | null>(null);
   // Bumped on every new file selection; a worker response is only applied if it
@@ -254,6 +260,9 @@ export default function PendingCorrections({
     if (reopenInFlightRef.current) return;
     reopenInFlightRef.current = true;
     setReopenBusy(true);
+    setReopenConfirmOpen(false);
+    setReopenFailures([]);
+    setReopenMsg(L.ew_pending_bulk_reopen_progress.replace("{done}", "0").replace("{total}", String(pendingCount)));
     try {
       const result = await bulkReopenPendingItems({
         directoryHandle,
@@ -262,9 +271,12 @@ export default function PendingCorrections({
         answersMap,
         template,
         templatesById,
+        folderForEntry,
         reopenedBy: username,
         reopenedByRole: role,
         reason: "إعادة فتح جماعي للحالات المعلقة بعد تصحيح البيانات",
+        onProgress: ({ done, total }) =>
+          setReopenMsg(L.ew_pending_bulk_reopen_progress.replace("{done}", String(done)).replace("{total}", String(total))),
       });
       setReopenMsg(
         result.failed.length === 0
@@ -275,8 +287,11 @@ export default function PendingCorrections({
               .replace("{failed}", String(result.failed.length))
               .replace("{total}", String(result.attempted))
       );
-      setReopenConfirmOpen(false);
+      setReopenFailures(result.failed.map((f) => `${f.xrayImageId}: ${"error" in f ? f.error : ""}`));
       await onChanged();
+    } catch (error) {
+      logError("pendingCorrections:bulk-reopen", error);
+      setReopenMsg(L.ew_pending_bulk_reopen_partial.replace("{failed}", String(pendingCount)).replace("{total}", String(pendingCount)));
     } finally {
       reopenInFlightRef.current = false;
       setReopenBusy(false);
@@ -301,13 +316,20 @@ export default function PendingCorrections({
         <button
           type="button"
           className="ew-btn-secondary ew-btn-sm"
-          disabled={pendingCount === 0}
+          disabled={pendingCount === 0 || reopenBusy}
+          aria-busy={reopenBusy}
           onClick={() => setReopenConfirmOpen(true)}
         >
           {L.ew_pending_bulk_reopen_btn}
         </button>
         {reopenMsg && <span role="status">{reopenMsg}</span>}
       </div>
+      {reopenFailures.length > 0 && (
+        <details className="ew-pending-reopen-failures">
+          <summary>{L.ew_pending_bulk_reopen_failures_title.replace("{n}", String(reopenFailures.length))}</summary>
+          <ul>{reopenFailures.map((line) => <li key={line}>{line}</li>)}</ul>
+        </details>
+      )}
 
       <input
         ref={fileInputRef}
@@ -340,7 +362,7 @@ export default function PendingCorrections({
             ? L.ew_pending_bulk_reopen_none
             : L.ew_pending_bulk_reopen_confirm_message.replace("{count}", String(pendingCount))
         }
-        confirmLabel={reopenBusy ? "..." : L.ew_pending_bulk_reopen_confirm_ok}
+        confirmLabel={L.ew_pending_bulk_reopen_confirm_ok}
         onConfirm={() => { if (pendingCount > 0) void handleBulkReopen(); else setReopenConfirmOpen(false); }}
         onCancel={() => setReopenConfirmOpen(false)}
       />

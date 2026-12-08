@@ -9,7 +9,8 @@ import type { SampleMasterData } from "../sampling/sampleTypes";
 import { appendDistributionEvents, loadOrDeriveDistributionCurrentForRead } from "../distribution/distributionStorage";
 import { buildAssignEvent, buildCompletedEvent } from "../distribution/distributionLog";
 import { readWorkspaceActions } from "../audit/actionLog";
-import { upsertItemAnswer, loadEmployeeAnswers } from "./answerStorage";
+import { upsertItemAnswer, loadEmployeeAnswers, reopenItemAnswer } from "./answerStorage";
+import { reopenSubmittedAnswersBatch } from "./reopenAnswersBatch";
 import type { ItemAnswer } from "./answerTypes";
 import { bulkReopenPendingItems } from "./pendingBulkReopen";
 
@@ -163,12 +164,59 @@ describe("bulkReopenPendingItems", () => {
     // The real completion (has an image) must be untouched.
     expect(byId.get("A3")!.status).toBe("submitted");
 
+    // One summary entry per run, not two read-modify-writes of the audit file per
+    // case (part of why ~1,000 cases took hours, field report 2026-12-08).
     const actions = await readWorkspaceActions(root);
     const bulkEntries = actions.filter((a) => a.action === "pending-bulk-reopened");
-    expect(bulkEntries.map((a) => a.target).sort()).toEqual(["A1", "A2"]);
-    // The underlying state-transition is still recorded too (per-item, by reopenAnswer.ts itself).
+    expect(bulkEntries).toHaveLength(1);
+    expect(bulkEntries[0]!.details).toMatchObject({ attempted: 2, reopened: 2, failed: 0 });
     const reopenedEntries = actions.filter((a) => a.action === "answer-reopened");
-    expect(reopenedEntries.map((a) => a.target).sort()).toEqual(["A1", "A2"]);
+    expect(reopenedEntries).toHaveLength(1);
+    expect(reopenedEntries[0]!.details).toMatchObject({ kind: "bulk", requested: 2, reopened: 2 });
+  });
+
+  it("reopens each case in its own folder (an exceptional case lives in its ad-hoc store)", async () => {
+    const root = createMemoryDirectory("root") as DirectoryHandleLike;
+    const ADHOC = "adhoc-imp1";
+    await saveSampleMaster(root, ADHOC, makeSample([makeRow("ADHOC-imp1-X1")]));
+    await appendDistributionEvents(root, ADHOC, [buildAssignEvent({ xrayImageId: "ADHOC-imp1-X1", assignedTo: "emp1", eventBy: "admin" })]);
+    await upsertItemAnswer(root, ADHOC, "emp1", noImageAnswer("ADHOC-imp1-X1", "emp1"));
+    const entries = [{ xrayImageId: "ADHOC-imp1-X1", assignedTo: "emp1", status: "pending" }] as never;
+    const answersMap = new Map([["ADHOC-imp1-X1::emp1", noImageAnswer("ADHOC-imp1-X1", "emp1")]]);
+
+    const result = await bulkReopenPendingItems({
+      directoryHandle: root, monthFolderName: MONTH, entries, answersMap, template: TEMPLATE,
+      folderForEntry: () => ADHOC, reopenedBy: "sup1", reopenedByRole: "supervisor", reason: "تصحيح",
+    });
+
+    expect(result).toMatchObject({ attempted: 1, succeeded: 1, failed: [] });
+    expect((await loadEmployeeAnswers(root, ADHOC, "emp1")).items[0]!.status).toBe("draft");
+  });
+
+  it("reports progress and a re-run finishes a case whose distribution event an interrupted run never wrote", async () => {
+    const root = createMemoryDirectory("root") as DirectoryHandleLike;
+    const rows = [makeRow("B1")];
+    await saveSampleMaster(root, MONTH, makeSample(rows));
+    await appendDistributionEvents(root, MONTH, [
+      buildAssignEvent({ xrayImageId: "B1", assignedTo: "emp1", eventBy: "admin" }),
+      buildCompletedEvent({ xrayImageId: "B1", assignedTo: "emp1", eventBy: "emp1" }),
+    ]);
+    await upsertItemAnswer(root, MONTH, "emp1", noImageAnswer("B1", "emp1"));
+    // The interrupted run: the answer flipped, the "reopened" event never landed.
+    expect((await reopenItemAnswer(root, MONTH, "emp1", "B1", "sup1", "تصحيح")).ok).toBe(true);
+
+    const progress: number[] = [];
+    const result = await reopenSubmittedAnswersBatch({
+      directoryHandle: root,
+      cases: [{ monthFolderName: MONTH, employeeUsername: "emp1", xrayImageId: "B1" }],
+      reopenedBy: "sup1", reopenedByRole: "supervisor", reason: "تصحيح",
+      onProgress: ({ done }) => progress.push(done),
+    });
+
+    expect(result).toEqual({ reopened: [], alreadyOpen: ["B1"], failed: [] });
+    expect(progress).toEqual([1]);
+    const after = await loadOrDeriveDistributionCurrentForRead(root, MONTH, rows);
+    expect(after!.entries.find((e) => e.xrayImageId === "B1")!.status).toBe("pending");
   });
 
   it("is a no-op when nothing is currently معلقة", async () => {

@@ -15,7 +15,8 @@
 import type { DirectoryHandleLike } from "../storage/fileSystemAccess";
 import type { DistributionEntry } from "../distribution/distributionTypes";
 import type { TemplateSchema } from "../templates/templateTypes";
-import { reopenSubmittedAnswer } from "./reopenAnswer";
+import { reopenSubmittedAnswersBatch, type BatchReopenProgress } from "./reopenAnswersBatch";
+import { logError } from "../storage/errorLogger";
 import { isPendingReferralEntry } from "../population/pendingCorrections";
 import { appendWorkspaceAction } from "../audit/actionLog";
 import type { ItemAnswer } from "./answerTypes";
@@ -39,64 +40,52 @@ export async function bulkReopenPendingItems(params: {
   /** Optional: every template actually referenced by a loaded answer — see
    *  `isPendingReferralEntry`'s own doc comment for why this matters. */
   templatesById?: ReadonlyMap<string, TemplateSchema>;
+  /** The folder each case's answer lives in. An exceptional (ad-hoc) case
+   *  lives in its own store, not `monthFolderName`; sending it to the month
+   *  made every such case fail with "no saved answer" on every run. */
+  folderForEntry?: (entry: DistributionEntry) => string;
   reopenedBy: string;
   reopenedByRole: string;
   reason: string;
+  onProgress?: (progress: BatchReopenProgress) => void;
 }): Promise<BulkReopenResult> {
   const {
-    directoryHandle, monthFolderName, entries, answersMap, template, templatesById,
-    reopenedBy, reopenedByRole, reason,
+    directoryHandle, monthFolderName, entries, answersMap, template, templatesById, folderForEntry,
+    reopenedBy, reopenedByRole, reason, onProgress,
   } = params;
 
   const pending = entries.filter((entry) => isPendingReferralEntry(entry, answersMap, template, templatesById));
-
-  const outcomes: BulkReopenOutcome[] = [];
-  // Sequential, not Promise.all: each reopen is its own casLoop write against a
-  // per-employee answers file plus a shared distribution-event append —
-  // running many concurrently multiplies lock contention for no benefit here
-  // (the bulk action is a one-off UI click, not a throughput-sensitive path).
-  for (const entry of pending) {
-    try {
-      const result = await reopenSubmittedAnswer({
-        directoryHandle,
-        monthFolderName,
-        employeeUsername: entry.assignedTo,
-        xrayImageId: entry.xrayImageId,
-        reopenedBy,
-        reopenedByRole,
-        reason,
-      });
-      if (result.ok) {
-        outcomes.push({ xrayImageId: entry.xrayImageId, ok: true });
-        // Additional to the "answer-reopened" entry reopenSubmittedAnswer
-        // already writes for the state transition itself — this one marks
-        // that it happened via THIS bulk workflow, individually per id.
-        // Awaited (not fire-and-forget): every id in this loop writes to the
-        // SAME per-actor audit file, so leaving it unawaited would let two
-        // iterations race each other's casLoop read-modify-write.
-        await appendWorkspaceAction(directoryHandle, {
-          actor: reopenedBy,
-          actorRole: reopenedByRole,
-          action: "pending-bulk-reopened",
-          monthFolderName,
-          target: entry.xrayImageId,
-          details: { employee: entry.assignedTo },
-        });
-      } else {
-        outcomes.push({ xrayImageId: entry.xrayImageId, ok: false, error: result.error });
-      }
-    } catch (error) {
-      outcomes.push({
-        xrayImageId: entry.xrayImageId,
-        ok: false,
-        error: error instanceof Error ? error.message : "خطأ غير معروف",
-      });
-    }
+  // One batched run (`reopenSubmittedAnswersBatch`): each folder's shared state
+  // is read once and each employee's answers flip in one append, instead of a
+  // full reopen per case (1-2 hours for ~1,000 cases, field report 2026-12-08).
+  const result = await reopenSubmittedAnswersBatch({
+    directoryHandle,
+    cases: pending.map((entry) => ({
+      monthFolderName: folderForEntry ? folderForEntry(entry) : monthFolderName,
+      employeeUsername: entry.assignedTo,
+      xrayImageId: entry.xrayImageId,
+    })),
+    reopenedBy,
+    reopenedByRole,
+    reason,
+    onProgress,
+  });
+  if (pending.length > 0) {
+    await appendWorkspaceAction(directoryHandle, {
+      actor: reopenedBy,
+      actorRole: reopenedByRole,
+      action: "pending-bulk-reopened",
+      monthFolderName,
+      details: { attempted: pending.length, reopened: result.reopened.length, failed: result.failed.length },
+    });
   }
-
+  for (const failure of result.failed) {
+    logError("pendingBulkReopen:case-failed", new Error(failure.error), { action: failure.xrayImageId });
+  }
+  const failed: BulkReopenOutcome[] = result.failed.map((f) => ({ xrayImageId: f.xrayImageId, ok: false, error: f.error }));
   return {
-    attempted: outcomes.length,
-    succeeded: outcomes.filter((o) => o.ok).length,
-    failed: outcomes.filter((o): o is BulkReopenOutcome & { ok: false; error: string } => !o.ok),
+    attempted: pending.length,
+    succeeded: pending.length - new Set(result.failed.map((f) => f.xrayImageId)).size,
+    failed,
   };
 }
