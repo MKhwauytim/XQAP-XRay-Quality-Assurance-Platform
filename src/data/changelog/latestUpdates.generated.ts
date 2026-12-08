@@ -5,6 +5,13 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v164.10",
+    "date": "2026-12-08",
+    "bucket": "enhancement",
+    "scope": "referrals",
+    "title": "supervisors and admins skip the approval desk — a transfer or replacement they file is approved in the same click"
+  },
+  {
     "version": "v164.9",
     "date": "2026-12-08",
     "bucket": "enhancement",
@@ -66,12 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "fix",
     "scope": "employee-workspace",
     "title": "Hijri switch converts declaration dates in any Gregorian spelling"
-  },
-  {
-    "version": "v164.0",
-    "date": "2026-12-02",
-    "bucket": "feature",
-    "scope": "employee-workspace",
-    "title": "Hijri/Gregorian switch for case dates and declaration in default columns"
   }
 ];

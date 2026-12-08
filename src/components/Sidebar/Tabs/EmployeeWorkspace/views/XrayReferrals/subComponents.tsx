@@ -391,6 +391,7 @@ export function ReassignModal({
   error,
   onClose,
   onConfirm,
+  direct = false,
 }: {
   state: Exclude<ReassignModalState, null>;
   entries: DistributionEntry[];
@@ -409,6 +410,8 @@ export function ReassignModal({
   error: string | null;
   onClose: () => void;
   onConfirm: (toEmployee: string, reason: string) => void;
+  /** The user may approve transfers, so the request is approved in the same click. */
+  direct?: boolean;
 }) {
   const [toEmployee, setToEmployee] = useState("");
   const [reason, setReason] = useState("");
@@ -538,7 +541,9 @@ export function ReassignModal({
         <div className="ew-replace-reason" style={{ paddingTop: 4 }}>
           {/* One plain-text node (no nested <strong>) so the exact wording is
              reliably matchable in tests without a custom textContent matcher. */}
-          <p>{`سيتم إرسال طلب إحالة ${eligibleCount.toLocaleString("ar-SA-u-nu-latn")} عينة إلى ${toEmployee} — بانتظار الاعتماد.`}</p>
+          <p>{direct
+            ? `سيتم إرسال طلب إحالة ${eligibleCount.toLocaleString("ar-SA-u-nu-latn")} عينة إلى ${toEmployee} واعتماده فوراً — تنتقل العينات مباشرة.`
+            : `سيتم إرسال طلب إحالة ${eligibleCount.toLocaleString("ar-SA-u-nu-latn")} عينة إلى ${toEmployee} — بانتظار الاعتماد.`}</p>
           {fromBreakdown.length > 1 && (
             <p style={{ fontSize: 12, opacity: 0.8, margin: "4px 0 0" }}>
               {`سيُنشأ طلب منفصل لكل موظف مصدر (${fromBreakdown.length.toLocaleString("ar-SA-u-nu-latn")} طلبات) ليعتمدها المشرف كلٌّ على حدة.`}

@@ -101,6 +101,7 @@ import {
 } from "../../../../../data/referral/referralStorage";
 import { submitReopenRequest } from "../../../../../data/referral/requestReopen";
 import { ReopenFilteredButton } from "./XrayReferrals/ReopenFilteredButton";
+import { approveOwnReferrals } from "./XrayReferrals/approveOwnRequest";
 import { useLabels } from "../../../../../data/labels/useLabels";
 import type { Labels } from "../../../../../data/labels/labelsStore";
 import { formatStageLabel } from "../../../../../data/population/stageHelpers";
@@ -844,6 +845,8 @@ export default function XrayReferrals({ directoryHandle }: Props) {
   const canResizeLayout = can("resize-referral-layout");
   const canRequestReplacement = canMutate("request-replacement");
   const canSubmitReferrals = canMutate("submit-referrals");
+  const canApproveReferrals = canMutate("approve-referrals");
+  const canApproveReplacements = canMutate("approve-replacements");
   // Oversight-only: select rows and request reassignment in one action, via the same approval flow as إحالة/استبدال (submitReassignmentRequests).
   const canBulkReassignReferrals = canMutate("bulk-reassign-referrals");
   /**
@@ -1649,7 +1652,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
     replacementDialog, setReplacementDialog, replacementError, setReplacementError, replacementBusy,
     openReplacementDialog, handleReplace,
   } = useReplacementFlow({
-    directoryHandle, username, role, selMonth, canRequestReplacement, sampleMaster, allEntries,
+    directoryHandle, username, role, selMonth, canRequestReplacement, canApproveReplacements, sampleMaster, allEntries,
     pendingReplacementIds, stageMappings, setSampleMaster, setAllEntries, setStatusMsg,
     folderForRow, loadData, selectEntry,
     isAnswered: (entry) => submittedCaseIds([entry.xrayImageId], () => entry.assignedTo, answersMap, isOnHoldAnswer).length > 0,
@@ -1725,7 +1728,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
         else byFolder.set(folder, [id]);
       }
 
-      const createdRequests: { fromEmployee: string; xrayImageIds: string[] }[] = [];
+      const createdRequests: { folder: string; requestId: string; fromEmployee: string; xrayImageIds: string[] }[] = [];
       let skippedTotal = 0;
       for (const folder of [...byFolder.keys()].sort()) {
         const requested = await submitReassignmentRequests({
@@ -1745,7 +1748,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
           setReassignError(requested.error ?? "حدث خطأ غير متوقع أثناء إرسال طلب إعادة التعيين.");
           return;
         }
-        createdRequests.push(...requested.createdRequests);
+        createdRequests.push(...requested.createdRequests.map((group) => ({ ...group, folder })));
         skippedTotal += requested.skipped.length;
       }
 
@@ -1774,8 +1777,22 @@ export default function XrayReferrals({ directoryHandle }: Props) {
           source: reassignModal.source,
         },
       });
+      // A user who may approve transfers skips the approval desk (owner,
+      // 2026-12-08): the request record is written above, then approved here.
+      const direct = canApproveReferrals
+        ? await approveOwnReferrals({ directoryHandle, requests: createdRequests, toEmployee, username, role })
+        : null;
       setReassignModal(null);
       clearSelection();
+      if (direct) {
+        setStatusMsg(direct.firstError === null
+          ? { type: "ok", text: getLabels().ew_referral_direct_done.replace("{n}", String(direct.approvedSamples)).replace("{name}", toEmployee)
+              + (skippedTotal > 0 ? ` تم تخطي ${skippedTotal} عينة.` : "") }
+          : { type: "error", text: getLabels().ew_referral_direct_partial.replace("{n}", String(direct.approvedSamples)).replace("{error}", direct.firstError) });
+        await loadData({ silent: true });
+        notifyLocalDataChange(["requests", "distribution"]);
+        return;
+      }
       const requestCountText = createdRequests.length > 1
         ? ` (${createdRequests.length} طلبات — طلب لكل موظف مصدر)`
         : "";
@@ -2187,6 +2204,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
           currentUser={username}
           busy={reassignBusy}
           error={reassignError}
+          direct={canApproveReferrals}
           onClose={() => {
             if (reassignBusy) return;
             setReassignModal(null);
