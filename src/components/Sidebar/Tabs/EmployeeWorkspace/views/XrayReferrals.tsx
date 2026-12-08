@@ -134,6 +134,7 @@ import {
   buildReferralColumnPreset,
   persistReferralColumnPreset,
   persistReferralSplitRatio,
+  resolveReferralColumnPreset,
 } from "./XrayReferrals/columnPreset";
 import { computePersonalStats } from "./XrayReferrals/personalStats";
 import { useCaseFilter } from "./XrayReferrals/caseFilter";
@@ -967,9 +968,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
       loadUserBrowsePreset(directoryHandle, username),
     ])
       .then(([adminFile, userFile]) => {
-      // Personal-over-admin: a user's own saved column layout wins; the admin
-      // shared preset is only the default for users who never customized.
-      const p = userFile.browseData[REFERRALS_PRESET_KEY] ?? adminFile.browseData[REFERRALS_PRESET_KEY];
+      const p = resolveReferralColumnPreset(adminFile.browseData[REFERRALS_PRESET_KEY], userFile.browseData[REFERRALS_PRESET_KEY], canConfigureColumns);
       if (p) {
         setColPreset({
           order:   p.columnOrder,
@@ -984,7 +983,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
       })
       .catch(logRejection("xrayReferrals:loadBrowsePresets"));
   // eslint-disable-next-line react-hooks/exhaustive-deps -- applyTemplate is intentionally excluded; it is recreated on every render and including it would trigger an infinite loop
-  }, [baseColumns, directoryHandle, username]);
+  }, [baseColumns, directoryHandle, username, canConfigureColumns]);
 
   // O(1) answer lookup keyed by `${xrayImageId}::${answeredBy}`.
   const answersMap = useMemo(() => {

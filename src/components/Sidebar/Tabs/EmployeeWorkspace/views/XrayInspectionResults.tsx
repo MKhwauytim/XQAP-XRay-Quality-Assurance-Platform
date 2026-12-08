@@ -37,6 +37,7 @@ import {
 } from "../../../../../data/referral/referralStorage";
 import type { ReferralRequest, ReplacementRequest } from "../../../../../data/referral/referralTypes";
 import { loadAdminBrowsePreset, loadUserBrowsePreset } from "../../../../../data/preferences/browsePresetStorage";
+import { resolveReferralColumnPreset } from "./XrayReferrals/columnPreset";
 import { useColumnPreset } from "../../../../../data/preferences/useColumnPreset";
 import {
   notifyLocalDataChange,
@@ -223,6 +224,7 @@ export default function XrayInspectionResults({ directoryHandle, active = true, 
   // straight from this results list (chiefly for a "معلق" no-image case whose
   // image later turns up) — see ReopenCaseAction below.
   const canReopenAnswer = canMutate("ew.reopenAnswer");
+  const canConfigureReferralColumns = canMutate("configure-referral-columns");
 
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const { months, selection: globalMonth } = useGlobalMonth();
@@ -289,9 +291,8 @@ export default function XrayInspectionResults({ directoryHandle, active = true, 
       loadUserBrowsePreset(directoryHandle, username),
     ])
       .then(([adminFile, userFile]) => {
-        // Personal-over-admin: a user's own saved layout wins; the admin shared
-        // preset is only the default for users who never customized their columns.
-        const preset = userFile.browseData[REFERRALS_PRESET_KEY] ?? adminFile.browseData[REFERRALS_PRESET_KEY];
+        // Same rule as the queue that writes this preset (resolveReferralColumnPreset).
+        const preset = resolveReferralColumnPreset(adminFile.browseData[REFERRALS_PRESET_KEY], userFile.browseData[REFERRALS_PRESET_KEY], canConfigureReferralColumns);
         if (preset) {
           setReferralColConfig({
             order: preset.columnOrder,
@@ -309,7 +310,7 @@ export default function XrayInspectionResults({ directoryHandle, active = true, 
         setReferralColConfig(loadLocalReferralColConfig() ?? buildDefaultReferralColConfig(sampleColumns));
       })
       .catch(logRejection("xrayInspectionResults:loadBrowsePresets"));
-  }, [directoryHandle, sampleColumns, username]);
+  }, [directoryHandle, sampleColumns, username, canConfigureReferralColumns]);
 
   // No selected on-disk month (empty workspace or a pending new month) → empty, ready state.
   useEffect(() => {

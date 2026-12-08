@@ -5,6 +5,13 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v164.12",
+    "date": "2026-12-08",
+    "bucket": "fix",
+    "scope": "workspace",
+    "title": "a column the admin turns on in مساحة العمل now reaches every employee"
+  },
+  {
     "version": "v164.11",
     "date": "2026-12-08",
     "bucket": "fix",
@@ -66,12 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "fix",
     "scope": "exceptional cases",
     "title": "never show an ADHOC- storage key as the X-ray id"
-  },
-  {
-    "version": "v164.2",
-    "date": "2026-12-03",
-    "bucket": "fix",
-    "scope": "population",
-    "title": "read BI/risk sheets of any size and join BI per X-ray ID"
   }
 ];
