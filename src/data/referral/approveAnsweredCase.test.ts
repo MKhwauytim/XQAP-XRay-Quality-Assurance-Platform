@@ -9,11 +9,14 @@ import { createMemoryDirectory } from "../storage/memoryDirectory";
 import type { DirectoryHandleLike } from "../storage/fileSystemAccess";
 import type { PreparedPopulationRow } from "../population/populationTypes";
 import { invalidateMonthLockCache } from "../population/monthLock";
-import { saveSampleMaster } from "../sampling/sampleStorage";
+import { loadSampleMaster, saveSampleMaster } from "../sampling/sampleStorage";
 import type { SampleMasterData } from "../sampling/sampleTypes";
 import { appendDistributionEvents, loadDistributionLog } from "../distribution/distributionStorage";
 import { buildAssignEvent } from "../distribution/distributionLog";
-import { __clearAnswerEventsCacheForTests, upsertItemAnswer } from "../answers/answerStorage";
+import { __clearAnswerEventsCacheForTests, loadEmployeeAnswers, upsertItemAnswer } from "../answers/answerStorage";
+import { HAS_IMAGE_FIELD_LABEL } from "../answers/noImageAnswer";
+import { saveTemplate } from "../templates/templateStorage";
+import { deriveCurrentDistribution } from "../distribution/distributionLog";
 import type { ItemAnswer } from "../answers/answerTypes";
 import { appendReferralRequest, appendReplacementRequest, loadReferralLog, loadReplacementLog } from "./referralStorage";
 import { approveReferral, approveReplacement } from "./approveReferral";
@@ -85,5 +88,66 @@ describe("approving a transfer of a case the requester already answered", () => 
 
     expect(result).toEqual({ ok: false, code: "already-answered", answeredIds: ["A1"] });
     expect((await loadReplacementLog(root, MONTH)).requests[0]!.status).toBe("pending");
+  });
+});
+
+// Field report 2026-12-08: a «لا يوجد صورة» (معلّقة) answer is not finished
+// work. Transferring such cases is how they get resolved, so approval reopens
+// the on-hold answer (it stays in the requester's history as a draft) and
+// moves the case, instead of refusing.
+async function seedNoImageTemplate(root: DirectoryHandleLike): Promise<void> {
+  const saved = await saveTemplate(root, {
+    templateId: "t-hold", templateName: "فحص", version: 1,
+    createdAt: "", createdBy: "", updatedAt: "", updatedBy: "",
+    fields: [{ fieldId: "f-img", label: HAS_IMAGE_FIELD_LABEL, type: "dropdown", required: true, options: ["نعم", "لا"] }],
+  });
+  expect(saved.ok).toBe(true);
+}
+
+function onHold(id: string): ItemAnswer {
+  return { ...submitted(id), templateId: "t-hold", answers: [{ fieldId: "f-img", value: "لا" }] };
+}
+
+describe("approving a transfer of an on-hold («لا يوجد صورة») case", () => {
+  it("referral: reopens the on-hold answer and moves the case", async () => {
+    const root = createMemoryDirectory("hold-ref") as DirectoryHandleLike;
+    await seed(root);
+    await seedNoImageTemplate(root);
+    await appendReferralRequest(root, MONTH, {
+      requestId: "req-h", monthFolderName: MONTH, fromEmployee: "emp1", toEmployee: "emp2",
+      xrayImageIds: ["A1", "A2"], reason: "إعادة فتح", requestedAt: new Date().toISOString(),
+      requestedBy: "emp1", status: "pending",
+    });
+    expect((await upsertItemAnswer(root, MONTH, "emp1", onHold("A1"))).ok).toBe(true);
+
+    const result = await approveReferral({
+      directoryHandle: root, monthFolderName: MONTH, requestId: "req-h", reviewedBy: "sup1", reviewedByRole: "supervisor",
+    });
+
+    expect(result).toEqual({ ok: true, alreadyApplied: false });
+    const a1 = (await loadEmployeeAnswers(root, MONTH, "emp1")).items.find((i) => i.xrayImageId === "A1");
+    expect(a1?.status).toBe("draft");
+    const current = deriveCurrentDistribution(await loadDistributionLog(root, MONTH), (await loadSampleMaster(root, MONTH))!.rows);
+    expect(current.entries.filter((e) => e.assignedTo === "emp2").map((e) => e.xrayImageId).sort()).toEqual(["A1", "A2"]);
+    expect((await loadReferralLog(root, MONTH)).requests[0]!.status).toBe("approved");
+  });
+
+  it("referral: still refuses when the batch also holds a real answer, and reopens nothing", async () => {
+    const root = createMemoryDirectory("hold-mixed") as DirectoryHandleLike;
+    await seed(root);
+    await seedNoImageTemplate(root);
+    await appendReferralRequest(root, MONTH, {
+      requestId: "req-m", monthFolderName: MONTH, fromEmployee: "emp1", toEmployee: "emp2",
+      xrayImageIds: ["A1", "A2"], reason: "ضغط عمل", requestedAt: new Date().toISOString(),
+      requestedBy: "emp1", status: "pending",
+    });
+    expect((await upsertItemAnswer(root, MONTH, "emp1", onHold("A1"))).ok).toBe(true);
+    expect((await upsertItemAnswer(root, MONTH, "emp1", submitted("A2"))).ok).toBe(true);
+
+    const result = await approveReferral({ directoryHandle: root, monthFolderName: MONTH, requestId: "req-m", reviewedBy: "sup1" });
+
+    expect(result).toEqual({ ok: false, code: "already-answered", answeredIds: ["A2"] });
+    const a1 = (await loadEmployeeAnswers(root, MONTH, "emp1")).items.find((i) => i.xrayImageId === "A1");
+    expect(a1?.status).toBe("submitted");
   });
 });

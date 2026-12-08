@@ -375,6 +375,7 @@ export function useApprovalData(directoryHandle: DirectoryHandleLike) {
         monthFolderName: request.monthFolderName,
         requestId: request.requestId,
         reviewedBy: username,
+        reviewedByRole: role,
         reviewNotes: notes,
       });
       if (result.ok) {
@@ -430,6 +431,7 @@ export function useApprovalData(directoryHandle: DirectoryHandleLike) {
         monthFolderName: request.monthFolderName,
         requestId: request.requestId,
         reviewedBy: username,
+        reviewedByRole: role,
         reviewNotes: notes,
       });
       if (result.ok) {

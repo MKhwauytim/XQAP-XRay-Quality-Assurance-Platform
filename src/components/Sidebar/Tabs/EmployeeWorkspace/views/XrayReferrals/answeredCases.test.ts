@@ -16,4 +16,9 @@ describe("submittedCaseIds", () => {
   it("returns only cases whose CURRENT assignee submitted an answer", () => {
     expect(submittedCaseIds(["a", "b", "c", "missing"], (id) => assignees.get(id), answers)).toEqual(["a"]);
   });
+
+  it("skips an on-hold («لا يوجد صورة») answer", () => {
+    const isOnHold = (a: ItemAnswer) => a.xrayImageId === "a";
+    expect(submittedCaseIds(["a", "b", "c"], (id) => assignees.get(id), answers, isOnHold)).toEqual([]);
+  });
 });

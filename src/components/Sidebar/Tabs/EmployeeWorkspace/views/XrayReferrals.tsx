@@ -49,6 +49,7 @@ import { submitReassignmentRequests } from "../../../../../data/referral/submitR
 import { assignUndistributedCases } from "../../../../../data/referral/assignUndistributed";
 import { isReassignEligible } from "../../../../../data/referral/planReassignment";
 import { submittedCaseIds } from "./XrayReferrals/answeredCases";
+import { isNoImageSubmission } from "../../../../../data/answers/noImageAnswer";
 import { appendWorkspaceAction, recordAction } from "../../../../../data/audit/actionLog";
 import type { ReplacementIndexRow } from "../../../../../data/population/replacementIndexTypes";
 import type { StageAliasMappings } from "../../../../../data/population/populationConfig";
@@ -1628,6 +1629,9 @@ export default function XrayReferrals({ directoryHandle }: Props) {
     reload: loadData,
     ownBroadcastRef: ownAnswerBroadcastRef,
   });
+  // «لا يوجد صورة» answers are معلّقة, not finished: they may be transferred or replaced.
+  const isOnHoldAnswer = (answer: ItemAnswer): boolean =>
+    isNoImageSubmission(answer, resolveTemplateForAnswer(answer, templatesById, activeTpl));
   const {
     replacementDialog, setReplacementDialog, replacementError, setReplacementError, replacementBusy,
     openReplacementDialog, handleReplace,
@@ -1635,7 +1639,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
     directoryHandle, username, role, selMonth, canRequestReplacement, sampleMaster, allEntries,
     pendingReplacementIds, stageMappings, setSampleMaster, setAllEntries, setStatusMsg,
     folderForRow, loadData, selectEntry,
-    isAnswered: (entry) => submittedCaseIds([entry.xrayImageId], () => entry.assignedTo, answersMap).length > 0,
+    isAnswered: (entry) => submittedCaseIds([entry.xrayImageId], () => entry.assignedTo, answersMap, isOnHoldAnswer).length > 0,
   });
 
   // ── Selection helpers ──────────────────────────────────────────────────────
@@ -1657,7 +1661,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
       return;
     }
     if (!reassignModal || !selMonth) return;
-    const answeredIds = submittedCaseIds(reassignModal.xrayImageIds, (id) => entriesById.get(id)?.assignedTo, answersMap);
+    const answeredIds = submittedCaseIds(reassignModal.xrayImageIds, (id) => entriesById.get(id)?.assignedTo, answersMap, isOnHoldAnswer);
     if (answeredIds.length > 0) {
       setReassignError(getLabels().ew_request_blocked_answered.replace("{ids}", answeredIds.join("، ")));
       return;
