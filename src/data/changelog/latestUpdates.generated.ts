@@ -5,6 +5,20 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v164.9",
+    "date": "2026-12-08",
+    "bucket": "enhancement",
+    "scope": "referrals",
+    "title": "a supervisor or admin reopens any employee's selected or filtered cases at once"
+  },
+  {
+    "version": "v164.8",
+    "date": "2026-12-08",
+    "bucket": "fix",
+    "scope": "answers",
+    "title": "bulk reopen runs in batches, in each case's own folder, and reports every failure"
+  },
+  {
     "version": "v164.7",
     "date": "2026-12-08",
     "bucket": "fix",
@@ -59,19 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "feature",
     "scope": "employee-workspace",
     "title": "Hijri/Gregorian switch for case dates and declaration in default columns"
-  },
-  {
-    "version": "v163.2",
-    "date": "2026-12-01",
-    "bucket": "fix",
-    "scope": "answers",
-    "title": "rotate away from a segment name the share refuses to create, instead of failing every save on it"
-  },
-  {
-    "version": "v163.1",
-    "date": "2026-12-01",
-    "bucket": "fix",
-    "scope": "answers",
-    "title": "refuse an answer on a retired (replaced) case"
   }
 ];
