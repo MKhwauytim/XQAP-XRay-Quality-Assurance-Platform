@@ -5,6 +5,20 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v164.7",
+    "date": "2026-12-08",
+    "bucket": "fix",
+    "scope": "answers",
+    "title": "re-check the share for a pending transfer/replacement request right before every answer save"
+  },
+  {
+    "version": "v164.6",
+    "date": "2026-12-08",
+    "bucket": "fix",
+    "scope": "referrals",
+    "title": "an on-hold («لا يوجد صورة») case can be transferred or replaced; approval reopens its answer first"
+  },
+  {
     "version": "v164.5",
     "date": "2026-12-06",
     "bucket": "fix",
@@ -59,19 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "fix",
     "scope": "answers",
     "title": "refuse an answer on a retired (replaced) case"
-  },
-  {
-    "version": "v163.0",
-    "date": "2026-12-01",
-    "bucket": "fix",
-    "scope": "integrity",
-    "title": "restore cases replaced after they were answered, so the stranded answer shows again"
-  },
-  {
-    "version": "v162.3",
-    "date": "2026-12-01",
-    "bucket": "fix",
-    "scope": "referrals",
-    "title": "refuse a transfer/replacement request on a case its owner already answered, including answers still in the outbox"
   }
 ];
