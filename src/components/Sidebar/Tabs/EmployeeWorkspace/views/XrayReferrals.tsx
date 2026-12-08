@@ -1946,11 +1946,16 @@ export default function XrayReferrals({ directoryHandle }: Props) {
         // the row tracks are placed by line number (see XrayReferrals.css): the
         // selection bar is conditional, and auto-placement would re-flow the
         // panel underneath the pagination the moment it appeared.
-        const showSelectionBar = (canReassignSamples || canSubmitAnswers) && entries.length > 0;
-        // Bulk reopen request: the user's own submitted cases among the filtered rows.
-        const reopenCases = canSubmitAnswers
-          ? filteredTableEntries
-              .filter((e) => e.assignedTo === username && e.status !== "replaced" && isStudied(e))
+        const showSelectionBar = (canReassignSamples || canSubmitAnswers || canReopenAnswer) && entries.length > 0;
+        // Bulk reopen: the selected rows, else every filtered row. An employee
+        // asks for their own submitted cases; a supervisor/admin holding
+        // `ew.reopenAnswer` reopens anyone's at once (owner, 2026-12-08).
+        const reopenSource = selectedIds.size > 0
+          ? filteredTableEntries.filter((e) => selectedIds.has(e.xrayImageId))
+          : filteredTableEntries;
+        const reopenCases = canSubmitAnswers || canReopenAnswer
+          ? reopenSource
+              .filter((e) => (canReopenAnswer || e.assignedTo === username) && e.status !== "replaced" && isStudied(e))
               .map((e) => ({ monthFolderName: folderForRow(e.xrayImageId), xrayImageId: e.xrayImageId, assignedTo: e.assignedTo }))
           : [];
         const tableEl = (
@@ -1966,13 +1971,13 @@ export default function XrayReferrals({ directoryHandle }: Props) {
                 onSelectAllFiltered={() => selectAll(selectableVisibleIds)}
                 onClear={clearSelection}
                 canReassign={canReassignSamples}
-                extraActions={canSubmitAnswers && (
+                extraActions={(canSubmitAnswers || canReopenAnswer) && (
                   <ReopenFilteredButton
                     directoryHandle={directoryHandle}
                     cases={reopenCases}
                     username={username}
                     role={role}
-                    instant={canReopenInstant}
+                    instant={canReopenInstant || canReopenAnswer}
                     onDone={(instant) => { void handleBulkReopenDone(instant); }}
                   />
                 )}

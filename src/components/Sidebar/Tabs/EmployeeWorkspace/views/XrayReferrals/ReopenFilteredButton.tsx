@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useUnloadGuard } from "../../../../../../hooks/useUnloadGuard";
 import { ConfirmDialog } from "../../../../../ConfirmDialog/ConfirmDialog";
 import { recordAction } from "../../../../../../data/audit/actionLog";
 import { useLabels } from "../../../../../../data/labels/useLabels";
@@ -38,6 +39,9 @@ export function ReopenFilteredButton({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const count = cases.length.toLocaleString("ar-SA-u-nu-latn");
+  const buttonText = fill(instant ? L.ew_reopen_filtered_btn_instant : L.ew_reopen_filtered_btn, { n: count });
+  // Closing or reloading the tab stops a run between employees; warn first.
+  useUnloadGuard(busy);
 
   async function run(): Promise<void> {
     const trimmed = reason.trim();
@@ -48,6 +52,7 @@ export function ReopenFilteredButton({
     try {
       const result = await submitReopenRequests({
         directoryHandle, cases, requestedBy: username, requestedByRole: role, reason: trimmed, instant,
+        onProgress: ({ done, total }) => setNotice(fill(L.ew_pending_bulk_reopen_progress, { done, total })),
       });
       // Instant reopens are already logged one by one as `answer-reopened`.
       if (result.requested > 0) {
@@ -74,17 +79,17 @@ export function ReopenFilteredButton({
       <button
         type="button"
         className="ew-btn-secondary ew-btn-sm"
-        title={cases.length === 0 ? L.ew_reopen_filtered_none : L.ew_reopen_filtered_title}
+        title={cases.length === 0 ? L.ew_reopen_filtered_none : instant ? L.ew_reopen_filtered_title_instant : L.ew_reopen_filtered_title}
         disabled={busy || cases.length === 0}
         aria-busy={busy}
         onClick={() => setOpen(true)}
       >
-        {fill(L.ew_reopen_filtered_btn, { n: count })}
+        {buttonText}
       </button>
       {notice && <span role="status" className="ew-move-notice">{notice}</span>}
       <ConfirmDialog
         open={open}
-        title={fill(L.ew_reopen_filtered_btn, { n: count })}
+        title={buttonText}
         message={
           <>
             <p>{fill(instant ? L.ew_reopen_filtered_confirm_instant : L.ew_reopen_filtered_confirm, { n: count })}</p>

@@ -877,9 +877,11 @@ export const DEFAULT_LABELS = {
   // Bulk form: every submitted case of the employee's own that the queue filter matches.
   ew_reopen_filtered_btn:       "طلب إعادة فتح الكل المطابق للتصفية ({n})",
   ew_reopen_filtered_title:     "يطلب إعادة فتح حالاتك المقدَّمة المعروضة حالياً حسب التصفية",
-  ew_reopen_filtered_none:      "لا توجد ضمن التصفية الحالية حالات مقدَّمة تخصك يمكن طلب إعادة فتحها.",
+  ew_reopen_filtered_btn_instant: "إعادة فتح المختار أو المطابق للتصفية ({n})",
+  ew_reopen_filtered_title_instant: "يعيد فتح الحالات المقدَّمة المختارة، أو كل المطابق للتصفية إن لم يُختر شيء، فوراً ولأي موظف",
+  ew_reopen_filtered_none:      "لا توجد ضمن التحديد أو التصفية الحالية حالات مقدَّمة يمكن إعادة فتحها.",
   ew_reopen_filtered_confirm:   "سيُرسل طلب إعادة فتح لكل حالة من {n} حالة مقدَّمة مطابقة للتصفية، وتنتظر موافقة المشرف. الحالات التي لها طلب قيد الانتظار لا يُكرَّر طلبها. اكتب السبب:",
-  ew_reopen_filtered_confirm_instant: "ستُعاد فتح {n} حالة مقدَّمة مطابقة للتصفية فوراً وتعود إلى قائمة عملك. اكتب السبب:",
+  ew_reopen_filtered_confirm_instant: "ستُعاد فتح {n} حالة مقدَّمة فوراً وتعود إلى قائمة عمل الموظف المسندة إليه. اكتب السبب:",
   ew_reopen_filtered_done:      "أُرسل {requested} طلب إعادة فتح، وتُركت {skippedPending} حالة لها طلب قيد الانتظار.",
   ew_reopen_filtered_done_instant: "أُعيد فتح {reopened} حالة.",
   ew_reopen_filtered_failed:    " تعذّرت {failed} حالة: {error}",
