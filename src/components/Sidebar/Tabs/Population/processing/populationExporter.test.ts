@@ -212,13 +212,25 @@ describe("population exporter characterization", () => {
     const prepared = xlsx.jsonToSheet.mock.calls[2]![0][0]!;
     expect(prepared).toEqual({
       "معرف الأشعة المخصص": "XR-1",
-      "المستوى المخصص": "FIRST_STAGE",
+      // The level name, not the source code (owner, 2026-12-08).
+      "المستوى المخصص": "المستوى الأول",
       "رمز المنفذ المخصص": "P1",
       "EXTRA_COL": "kept"
     });
     expect(Object.keys(prepared)).not.toContain("XRAY_SCAN_ID");
     expect(Object.keys(prepared)).not.toContain("STAGE");
     expect(Object.keys(prepared)).not.toContain("PORT_CD");
+  });
+
+  it("writes the Arabic level name in the default prepared sheet, honouring workspace stage aliases", () => {
+    const result = processingResult();
+    result.preparedRows = [{ ...preparedRow, stage: "FIRST_STAGE" }, { ...preparedRow, stage: "مرحلة خاصة" }];
+    exportPopulationProcessingResult(result, riskWorkbook(), null, undefined, {
+      first: ["FIRST_STAGE"], second: [], third: ["مرحلة خاصة"], fourth: [],
+    });
+
+    const rows = xlsx.jsonToSheet.mock.calls[2]![0];
+    expect(rows.map((r: Record<string, unknown>) => r["المستوى"])).toEqual(["المستوى الأول", "المستوى الثالث"]);
   });
 
   it("does not let an Arabic raw header overwrite the configured cell that shares its name", () => {

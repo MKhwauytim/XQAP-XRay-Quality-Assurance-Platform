@@ -967,7 +967,8 @@ export default function PopulationTab() {
       populationProcessingResult,
       riskWorkbookResult,
       biWorkbookResult,
-      config.exportTemplates[0]?.columns
+      config.exportTemplates[0]?.columns,
+      config.stageMappings
     );
   }
 

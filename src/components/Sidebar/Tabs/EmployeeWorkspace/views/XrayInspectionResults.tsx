@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarOff, RotateCw, StickyNote } from "lucide-react";
 import { readSession } from "../../../../../auth/authSession";
 import { usePermissions } from "../../../../../auth/usePermissions";
+import { userDisplayName } from "../../../../../auth/userManagement";
 import { recordAction } from "../../../../../data/audit/actionLog";
 import { PageHeader } from "../../../../../components/PageHeader/PageHeader";
 import { logError, logRejection } from "../../../../../data/storage/errorLogger";
@@ -105,7 +106,7 @@ function buildSampleColumns(L: Labels): DataTableCol<DistributionEntry>[] {
     { id: "caseOrigin",             label: L.case_origin_column,            widthFr: 9,  filterKind: "multiselect", accessor: (e) => caseOriginLabel(e.xrayImageId) },
     { id: "movementStatus",         label: "حركة العينة",                   widthFr: 10, filterKind: "multiselect", accessor: () => null },
     { id: "stage",                  label: L.col_stage,                     widthFr: 8,  accessor: (e) => formatStageLabel(e.row.stage) },
-    { id: "assignedTo",             label: L.col_xray_quality_expert,       widthFr: 9,  accessor: (e) => e.assignedTo },
+    { id: "assignedTo",             label: L.col_xray_quality_expert,       widthFr: 9,  accessor: (e) => userDisplayName(e.assignedTo) },
     { id: "movementFrom",           label: "من",                            widthFr: 9,  accessor: () => null },
     { id: "movementTo",             label: "إلى",                           widthFr: 9,  accessor: () => null },
     { id: "portName",               label: L.col_port_name,                 widthFr: 13, accessor: (e) => e.row.portName },
@@ -1504,8 +1505,8 @@ function getSampleColumnValue(
 ): string | null {
   if (column.id === "stage") return formatStageLabel(row.entry.row.stage, stageMappings);
   if (column.id === "movementStatus") return getMovementStatusLabel(row.movement.status);
-  if (column.id === "movementFrom") return row.movement.from;
-  if (column.id === "movementTo") return row.movement.to;
+  if (column.id === "movementFrom") return row.movement.from === null ? null : userDisplayName(row.movement.from);
+  if (column.id === "movementTo") return row.movement.to === null ? null : userDisplayName(row.movement.to);
   if (column.id === "answerStatus") {
     const rowTemplate = resolveTemplateForAnswer(row.answer, templatesById, fallbackTemplate);
     return getAnswerStatusLabel(row.answer, row.entry.status, rowTemplate, labels);

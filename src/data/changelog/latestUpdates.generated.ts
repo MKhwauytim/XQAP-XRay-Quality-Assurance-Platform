@@ -5,6 +5,13 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v164.14",
+    "date": "2026-12-08",
+    "bucket": "fix",
+    "scope": "exports",
+    "title": "ad-hoc cases carry every Population column, exports write level names and employees' Arabic names"
+  },
+  {
     "version": "v164.13",
     "date": "2026-12-08",
     "bucket": "enhancement",
@@ -66,12 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "fix",
     "scope": "answers",
     "title": "diagnose and restore completed cases whose answers show blank"
-  },
-  {
-    "version": "v164.4",
-    "date": "2026-12-06",
-    "bucket": "fix",
-    "scope": "answers",
-    "title": "recover answers stranded under a case's old exceptional id"
   }
 ];

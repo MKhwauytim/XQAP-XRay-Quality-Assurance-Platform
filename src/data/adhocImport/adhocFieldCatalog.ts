@@ -104,7 +104,7 @@ export const ADHOC_FIELD_CATALOG: AdhocField[] = [
     labelAr: "رقم البيان",
     required: false,
     kind: "text",
-    seedAliases: ["رقم البيان", "رقم البيان المبدئي", "رقم بيان الترانزيت"],
+    seedAliases: ["رقم البيان", "رقم البيان المبدئي"],
   },
   {
     key: "plateOrContainerNumber",
@@ -126,6 +126,93 @@ export const ADHOC_FIELD_CATALOG: AdhocField[] = [
     required: false,
     kind: "text",
     seedAliases: ["رقم الهيكل", "رقم الشاص"],
+  },
+  // The rest of the Population row's columns (owner, 2026-12-08: ad-hoc cases
+  // must carry the same columns as Population processing). Aliases mirror
+  // RISK_COLUMN_ALIASES; `projectToDistributionRow` already reads every key.
+  {
+    key: "transitDeclarationNumber",
+    labelAr: "رقم بيان الترانزيت",
+    required: false,
+    kind: "text",
+    seedAliases: ["رقم بيان الترانزيت"],
+  },
+  {
+    key: "declarationDate",
+    labelAr: "تاريخ البيان",
+    required: false,
+    kind: "date",
+    seedAliases: ["تاريخ البيان", "تاريخ البيان ميلادي", "تاريخ بيان الترانزيت"],
+  },
+  {
+    key: "declarationHijriDate",
+    labelAr: "تاريخ البيان هجري",
+    required: false,
+    kind: "text",
+    seedAliases: ["تاريخ البيان هجري"],
+  },
+  {
+    key: "manifestNumber",
+    labelAr: "رقم المانفيست",
+    required: false,
+    kind: "text",
+    seedAliases: ["رقم المانفيست", "رقم المنافيست"],
+  },
+  {
+    key: "manifestType",
+    labelAr: "نوع المانفيست",
+    required: false,
+    kind: "text",
+    seedAliases: ["نوع المانفيست", "نوع المنافيست"],
+  },
+  {
+    key: "manifestDate",
+    labelAr: "تاريخ المانفيست",
+    required: false,
+    kind: "date",
+    seedAliases: ["تاريخ المانفيست", "تاريخ المنافيست"],
+  },
+  {
+    key: "finalDestination",
+    labelAr: "الوجهة النهائية",
+    required: false,
+    kind: "text",
+    seedAliases: ["الوجهة النهائية"],
+  },
+  {
+    key: "movementNumber",
+    labelAr: "رقم الحركة",
+    required: false,
+    kind: "text",
+    seedAliases: ["رقم الحركة", "قيد الحركة"],
+  },
+  {
+    key: "movementDate",
+    labelAr: "تاريخ الحركة",
+    required: false,
+    kind: "date",
+    seedAliases: ["تاريخ الحركة"],
+  },
+  {
+    key: "movementHijriDate",
+    labelAr: "تاريخ الحركة هجري",
+    required: false,
+    kind: "text",
+    seedAliases: ["تاريخ الحركة هجري"],
+  },
+  {
+    key: "entryDate",
+    labelAr: "تاريخ الدخول",
+    required: false,
+    kind: "date",
+    seedAliases: ["تاريخ الدخول"],
+  },
+  {
+    key: "exitDate",
+    labelAr: "تاريخ الخروج",
+    required: false,
+    kind: "date",
+    seedAliases: ["تاريخ الخروج"],
   },
   {
     key: "xrayLevelOneResult",
@@ -275,6 +362,8 @@ export const EXCEL_FILLABLE_FIELDS = [
   "xrayEntryDate", "portCode", "portName", "portType", "declarationNumber", "plateOrContainerNumber",
   "chassisNumber", "xrayLevelOneResult", "xrayLevelTwoResult", "stage", "movementType", "reportNumber",
   "targetedByRiskEngine", "riskMessage", "levelOneEmployee", "levelTwoEmployee",
+  "transitDeclarationNumber", "declarationDate", "declarationHijriDate", "manifestNumber", "manifestType",
+  "manifestDate", "finalDestination", "movementNumber", "movementDate", "movementHijriDate", "entryDate", "exitDate",
 ] as const;
 export type ExcelFillableField = (typeof EXCEL_FILLABLE_FIELDS)[number];
 

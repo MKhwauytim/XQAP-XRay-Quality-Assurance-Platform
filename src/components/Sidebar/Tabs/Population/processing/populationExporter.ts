@@ -249,16 +249,22 @@ function biRawRowsToExport(
   return biWorkbookResult.rows.map(biRowToExport);
 }
 
-import type { ExportColumnSetting } from "../../../../../data/population/populationConfig";
+import type { ExportColumnSetting, StageAliasMappings } from "../../../../../data/population/populationConfig";
+import { formatStageLabel } from "../../../../../data/population/stageHelpers";
 
 function preparedRowToExport(
   row: PreparedPopulationRow,
   columnsSetting: ExportColumnSetting[] | undefined,
-  excludedRawKeys: ReadonlySet<string> | null
+  excludedRawKeys: ReadonlySet<string> | null,
+  stageMappings: StageAliasMappings | undefined
 ): Record<string, unknown> {
+  // The prepared sheet is what leaves the system, so «المستوى» carries the
+  // Arabic level name, not the source file's code (`SECOND_STAG`) — owner,
+  // 2026-12-08. The raw sheets above keep the file's own text by design.
+  const prepared = { ...row, stage: formatStageLabel(row.stage, stageMappings) };
   return !columnsSetting || columnsSetting.length === 0 || !excludedRawKeys
-    ? defaultPreparedRowToExport(row)
-    : configuredPreparedRowToExport(row, columnsSetting, excludedRawKeys);
+    ? defaultPreparedRowToExport(prepared)
+    : configuredPreparedRowToExport(prepared, columnsSetting, excludedRawKeys);
 }
 
 function defaultPreparedRowToExport(row: PreparedPopulationRow): Record<string, unknown> {
@@ -384,14 +390,15 @@ function configuredPreparedRowToExport(
 
 function preparedRowsToExport(
   rows: PreparedPopulationRow[],
-  columnsSetting?: ExportColumnSetting[]
+  columnsSetting?: ExportColumnSetting[],
+  stageMappings?: StageAliasMappings
 ): Record<string, unknown>[] {
   // Built once per export, not once per row — populations reach 500k rows.
   const excludedRawKeys =
     columnsSetting && columnsSetting.length > 0
       ? buildConfiguredRawKeyExclusions(columnsSetting)
       : null;
-  return rows.map((row) => preparedRowToExport(row, columnsSetting, excludedRawKeys));
+  return rows.map((row) => preparedRowToExport(row, columnsSetting, excludedRawKeys, stageMappings));
 }
 
 function biFieldSummaryToExport(
@@ -590,7 +597,8 @@ export function exportPopulationProcessingResult(
   result: PopulationProcessingResult,
   riskWorkbookResult: RiskWorkbookResult,
   biWorkbookResult: BiWorkbookResult | null,
-  exportColumnsSetting?: ExportColumnSetting[]
+  exportColumnsSetting?: ExportColumnSetting[],
+  stageMappings?: StageAliasMappings
 ): void {
   const workbook = XLSX.utils.book_new();
   const riskRowLookup = buildRiskRowLookup(riskWorkbookResult);
@@ -605,7 +613,7 @@ export function exportPopulationProcessingResult(
 
   appendJsonSheet(
     workbook,
-    preparedRowsToExport(result.preparedRows, exportColumnsSetting),
+    preparedRowsToExport(result.preparedRows, exportColumnsSetting, stageMappings),
     "Prepared Population"
   );
 
