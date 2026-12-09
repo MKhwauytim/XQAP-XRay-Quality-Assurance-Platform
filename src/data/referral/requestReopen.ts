@@ -15,6 +15,7 @@
  * reopen of ANY answer), which is untouched.
  */
 
+import { reopenSubmittedAnswersBatch, type BatchReopenProgress } from "../answers/reopenAnswersBatch";
 import type { DirectoryHandleLike } from "../storage/fileSystemAccess";
 import { logError } from "../storage/errorLogger";
 import { reopenSubmittedAnswer } from "../answers/reopenAnswer";
@@ -134,9 +135,28 @@ export async function submitReopenRequests(params: {
   requestedByRole: string;
   reason: string;
   instant: boolean;
+  onProgress?: (progress: BatchReopenProgress) => void;
 }): Promise<BulkReopenResult> {
   const { directoryHandle, cases, requestedBy, requestedByRole, reason, instant } = params;
   const result: BulkReopenResult = { requested: 0, reopened: 0, skippedPending: 0, failed: 0 };
+  if (instant) {
+    // Batched: one read per folder and one append per employee, not a full
+    // reopen per case (field report 2026-12-08: hours for ~1,000 cases).
+    const batch = await reopenSubmittedAnswersBatch({
+      directoryHandle,
+      cases: cases.map((c) => ({ monthFolderName: c.monthFolderName, employeeUsername: c.assignedTo, xrayImageId: c.xrayImageId })),
+      reopenedBy: requestedBy,
+      reopenedByRole: requestedByRole,
+      reason,
+      onProgress: params.onProgress,
+    });
+    const failedIds = new Set(batch.failed.map((f) => f.xrayImageId));
+    result.reopened = cases.length - failedIds.size;
+    result.failed = failedIds.size;
+    result.firstError = batch.failed[0]?.error;
+    for (const f of batch.failed) logError("reopen:bulk-instant-case", new Error(f.error), { action: f.xrayImageId });
+    return result;
+  }
   const pendingByMonth = new Map<string, Set<string>>();
   for (const item of cases) {
     let pending = pendingByMonth.get(item.monthFolderName);

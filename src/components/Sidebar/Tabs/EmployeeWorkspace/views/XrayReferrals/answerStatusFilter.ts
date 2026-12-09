@@ -23,7 +23,8 @@
 // rather than a replacement.
 
 import type { ItemAnswer } from "../../../../../../data/answers/answerTypes";
-import { isNoImageSubmission } from "../../../../../../data/answers/noImageAnswer";
+import { displayAnswerState } from "../../../../../../data/tracking/deadlineTracking";
+import { ANSWER_STATUS_FILTER_VALUE } from "../answerStatusDisplay";
 import type { DistributionEntry } from "../../../../../../data/distribution/distributionTypes";
 import type { TemplateSchema } from "../../../../../../data/templates/templateTypes";
 import { resolveTemplateForAnswer } from "../../../../../../data/templates/templateAnswerResolution";
@@ -49,15 +50,10 @@ export function buildAnswerStatusFilter(
     if (colId !== "answerStatus" || filter.kind !== "status") return null;
     const v = filter.value;
     if (!v || v === "all") return true;
-    if (entry.status === "replaced") return v === "replaced";
-    if (v === "replaced") return false;
     const answer = answersMap.get(`${entry.xrayImageId}::${entry.assignedTo}`);
-    if (answer?.status === "submitted") {
-      const rowTemplate = templatesById
-        ? resolveTemplateForAnswer(answer, templatesById, fallbackTemplate)
-        : fallbackTemplate;
-      return isNoImageSubmission(answer, rowTemplate) ? v === "on_hold" : v === "submitted";
-    }
-    return v === "pending";
+    const rowTemplate = answer && templatesById
+      ? resolveTemplateForAnswer(answer, templatesById, fallbackTemplate)
+      : fallbackTemplate;
+    return ANSWER_STATUS_FILTER_VALUE[displayAnswerState(entry.status, answer, rowTemplate)] === v;
   };
 }

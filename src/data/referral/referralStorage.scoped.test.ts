@@ -5,7 +5,7 @@ import type { DirectoryHandleLike } from "../storage/fileSystemAccess";
 import { safeWriteJson } from "../storage/safeWrite";
 import { getSampleEmployeeDir } from "../workspace/workspacePaths";
 import type { ReferralRequest } from "./referralTypes";
-import { loadRequestLogs } from "./referralStorage";
+import { hasPendingTransferOnCase, loadRequestLogs } from "./referralStorage";
 
 const MONTH = "5-May-2026";
 
@@ -83,5 +83,16 @@ describe("loadRequestLogs scoped to one user", () => {
     expect(scoped.referrals.requests).toEqual([]);
     expect(scoped.replacements.requests).toEqual([]);
     expect(scoped.reopens.requests).toEqual([]);
+  });
+});
+
+describe("hasPendingTransferOnCase", () => {
+  it("finds a pending request in the assignee's own queue, and only for that case", async () => {
+    const root = createMemoryDirectory("pending-case") as unknown as DirectoryHandleLike;
+    const dir = await getSampleEmployeeDir(root, MONTH, true);
+    await safeWriteJson(dir, "emp1.requests.json", reqFile("emp1"));
+    expect(await hasPendingTransferOnCase(root, MONTH, "emp1", "X-emp1")).toBe(true);
+    expect(await hasPendingTransferOnCase(root, MONTH, "emp1", "X-other")).toBe(false);
+    expect(await hasPendingTransferOnCase(root, MONTH, "emp2", "X-emp1")).toBe(false);
   });
 });

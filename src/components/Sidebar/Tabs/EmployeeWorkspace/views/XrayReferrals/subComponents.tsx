@@ -5,7 +5,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { AlertTriangle, RotateCw } from "lucide-react";
 import { ModalShell } from "../../../../../ModalShell/ModalShell";
-import { readUserManagementState } from "../../../../../../auth/userManagement";
+import { readUserManagementState, userDisplayName } from "../../../../../../auth/userManagement";
 import type { AnswerSaveOutcome, FieldAnswer, ItemAnswer } from "../../../../../../data/answers/answerTypes";
 import { isNoImageSubmission } from "../../../../../../data/answers/noImageAnswer";
 import type { DistributionEntry } from "../../../../../../data/distribution/distributionTypes";
@@ -16,6 +16,8 @@ import {
 } from "../../../../../../data/referral/planReassignment";
 import type { StageAliasMappings } from "../../../../../../data/population/populationConfig";
 import type { TemplateSchema } from "../../../../../../data/templates/templateTypes";
+import { displayAnswerState } from "../../../../../../data/tracking/deadlineTracking";
+import { ANSWER_STATUS_BADGE_CLASS, answerStatusLabel } from "../answerStatusDisplay";
 import { resolveTemplateForAnswer } from "../../../../../../data/templates/templateAnswerResolution";
 import type { ColConfig, DataTableCol } from "../../../../../../components/DataTable";
 import {
@@ -54,7 +56,7 @@ export function buildXrayColumns(L: Labels): DataTableCol<DistributionEntry>[] {
   { id: "xrayImageId",            label: L.col_xray_image_id,             widthFr: 20, alwaysVisible: true, filterKind: "text", accessor: (e) => displayXrayImageId(e) },
   { id: "caseOrigin",             label: L.case_origin_column,            widthFr: 9,  filterKind: "multiselect", accessor: (e) => caseOriginLabel(e.xrayImageId) },
   { id: "stage",                  label: L.col_stage,                     widthFr: 8,  accessor: (e) => formatStageLabel(e.row.stage) },
-  { id: "assignedTo",             label: L.col_xray_quality_expert,       widthFr: 9,  adminOnly: true,     accessor: (e) => (isUndistributedEntry(e) ? L.excel_rows_not_distributed : e.assignedTo) },
+  { id: "assignedTo",             label: L.col_xray_quality_expert,       widthFr: 9,  adminOnly: true,     accessor: (e) => (isUndistributedEntry(e) ? L.excel_rows_not_distributed : userDisplayName(e.assignedTo)) },
   { id: "portName",               label: L.col_port_name,                 widthFr: 13, accessor: (e) => e.row.portName },
   { id: "xrayEntryDate",          label: L.col_xray_entry_date,           widthFr: 11, isDate: true,        accessor: (e) => e.row.xrayEntryDate },
   { id: "lastEventAt",            label: L.col_distribution_date,         widthFr: 11, isDate: true,        accessor: (e) => e.lastEventAt ?? null },
@@ -64,6 +66,8 @@ export function buildXrayColumns(L: Labels): DataTableCol<DistributionEntry>[] {
       { value: "all",       label: L.status_all },
       { value: "submitted", label: L.status_completed },
       { value: "on_hold",   label: L.status_on_hold },
+      { value: "reopened",  label: L.status_reopened },
+      { value: "draft",     label: L.status_draft },
       { value: "pending",   label: L.status_pending },
       { value: "replaced",  label: L.status_replaced },
     ],
@@ -391,6 +395,7 @@ export function ReassignModal({
   error,
   onClose,
   onConfirm,
+  direct = false,
 }: {
   state: Exclude<ReassignModalState, null>;
   entries: DistributionEntry[];
@@ -409,6 +414,8 @@ export function ReassignModal({
   error: string | null;
   onClose: () => void;
   onConfirm: (toEmployee: string, reason: string) => void;
+  /** The user may approve transfers, so the request is approved in the same click. */
+  direct?: boolean;
 }) {
   const [toEmployee, setToEmployee] = useState("");
   const [reason, setReason] = useState("");
@@ -538,7 +545,9 @@ export function ReassignModal({
         <div className="ew-replace-reason" style={{ paddingTop: 4 }}>
           {/* One plain-text node (no nested <strong>) so the exact wording is
              reliably matchable in tests without a custom textContent matcher. */}
-          <p>{`سيتم إرسال طلب إحالة ${eligibleCount.toLocaleString("ar-SA-u-nu-latn")} عينة إلى ${toEmployee} — بانتظار الاعتماد.`}</p>
+          <p>{direct
+            ? `سيتم إرسال طلب إحالة ${eligibleCount.toLocaleString("ar-SA-u-nu-latn")} عينة إلى ${toEmployee} واعتماده فوراً — تنتقل العينات مباشرة.`
+            : `سيتم إرسال طلب إحالة ${eligibleCount.toLocaleString("ar-SA-u-nu-latn")} عينة إلى ${toEmployee} — بانتظار الاعتماد.`}</p>
           {fromBreakdown.length > 1 && (
             <p style={{ fontSize: 12, opacity: 0.8, margin: "4px 0 0" }}>
               {`سيُنشأ طلب منفصل لكل موظف مصدر (${fromBreakdown.length.toLocaleString("ar-SA-u-nu-latn")} طلبات) ليعتمدها المشرف كلٌّ على حدة.`}
@@ -717,13 +726,9 @@ export function getReferralPreviewValue(
   hijriDates = false
 ): string {
   if (column.id === "answerStatus") {
-    if (entry.status === "replaced") return labels.status_replaced;
     const answer = answersMap.get(`${entry.xrayImageId}::${entry.assignedTo}`);
-    if (answer?.status === "submitted") {
-      const rowTemplate = templatesById ? resolveTemplateForAnswer(answer, templatesById, template) : template;
-      return isNoImageSubmission(answer, rowTemplate) ? labels.status_on_hold : labels.status_completed;
-    }
-    return labels.status_pending;
+    const rowTemplate = answer && templatesById ? resolveTemplateForAnswer(answer, templatesById, template) : template;
+    return answerStatusLabel(displayAnswerState(entry.status, answer, rowTemplate), labels);
   }
 
   const raw = column.accessor(entry);
@@ -762,13 +767,9 @@ export function StatusBadge({
   if (answer?.status === "submitted" && unsynced) {
     return <span className="ew-status-badge ew-badge-saving" title={labels.status_saving_title}>{labels.status_saving}</span>;
   }
-  if (answer?.status === "submitted") {
-    if (isNoImageSubmission(answer, template)) {
-      return <span className="ew-status-badge ew-badge-onhold">{labels.status_on_hold}</span>;
-    }
-    return <span className="ew-status-badge ew-badge-done">{labels.status_completed}</span>;
-  }
-  return <span className="ew-status-badge ew-badge-pending">{labels.status_pending}</span>;
+  const state = displayAnswerState(entryStatus, answer, template);
+  if (state === "replaced") return null;
+  return <span className={`ew-status-badge ${ANSWER_STATUS_BADGE_CLASS[state]}`}>{answerStatusLabel(state, labels)}</span>;
 }
 
 export function ReferralStatsStrip({

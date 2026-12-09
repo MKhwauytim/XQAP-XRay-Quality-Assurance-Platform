@@ -25,6 +25,7 @@
 
 import type { ColConfig, DataTableCol } from "../../../../../../components/DataTable";
 import {
+  type BrowseDatasetPreset,
   saveAdminBrowseDatasetPreset,
   saveUserBrowseDatasetPreset,
 } from "../../../../../../data/preferences/browsePresetStorage";
@@ -105,4 +106,29 @@ export function persistReferralSplitRatio<T>(params: {
     REFERRALS_PRESET_KEY,
     buildReferralColumnPreset(config, baseColumns, { ratio })
   );
+}
+
+/**
+ * Which stored layout a user's queue opens with.
+ *
+ * Every column change — including a plain width drag, which any user can make —
+ * saves the user's own copy of the WHOLE layout. The old rule "personal wins"
+ * therefore froze an employee on whatever columns existed the first time they
+ * resized something: an admin turning a column on never reached them (owner
+ * report, 2026-12-08). Column choice and order belong to whoever may configure
+ * them, so for everyone else the shared layout governs those and the personal
+ * copy only contributes widths and date formats. A user who may configure
+ * columns keeps their own layout whole.
+ */
+export function resolveReferralColumnPreset(
+  shared: BrowseDatasetPreset | undefined,
+  personal: BrowseDatasetPreset | undefined,
+  canConfigureColumns: boolean
+): BrowseDatasetPreset | undefined {
+  if (canConfigureColumns || !shared || !personal) return personal ?? shared;
+  return {
+    ...shared,
+    widths: { ...shared.widths, ...personal.widths },
+    dateFmt: { ...shared.dateFmt, ...personal.dateFmt },
+  };
 }

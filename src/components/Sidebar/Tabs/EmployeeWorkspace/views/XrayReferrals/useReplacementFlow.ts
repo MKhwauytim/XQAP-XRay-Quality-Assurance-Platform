@@ -28,6 +28,7 @@ import { isAdhocEntry } from "../../../../../../data/adhocImport/adhocImportEmpl
 import { appendReplacementRequest } from "../../../../../../data/referral/referralStorage";
 import type { ReplacementRequest } from "../../../../../../data/referral/referralTypes";
 import type { DirectoryHandleLike } from "../../../../../../data/storage/fileSystemAccess";
+import { approveOwnRequest } from "./approveOwnRequest";
 import type { ReplacementDialogState, StatusMsg } from "../XrayReferrals";
 
 /**
@@ -49,6 +50,8 @@ export type ReplacementFlowInput = {
   role: string;
   selMonth: string;
   canRequestReplacement: boolean;
+  /** May approve replacements: a request filed here is approved at once (owner, 2026-12-08). */
+  canApproveReplacements?: boolean;
   sampleMaster: SampleMasterData | null;
   allEntries: DistributionEntry[];
   pendingReplacementIds: Set<string>;
@@ -71,7 +74,7 @@ export type ReplacementFlowInput = {
  */
 export function useReplacementFlow(input: ReplacementFlowInput) {
   const {
-    directoryHandle, username, role, selMonth, canRequestReplacement,
+    directoryHandle, username, role, selMonth, canRequestReplacement, canApproveReplacements,
     sampleMaster, allEntries, pendingReplacementIds, stageMappings,
     setSampleMaster, setAllEntries, setStatusMsg, folderForRow, loadData, selectEntry, isAnswered,
   } = input;
@@ -310,6 +313,19 @@ export function useReplacementFlow(input: ReplacementFlowInput) {
           return;
         }
         recordAction(directoryHandle, username, role, "replacement-requested", { monthFolderName: request.monthFolderName, target: request.requestId, details: { original: entry.xrayImageId, replacement: replacement.xrayImageId, employee: entry.assignedTo } });
+        if (canApproveReplacements) {
+          const direct = await approveOwnRequest({
+            directoryHandle, kind: "replacement", monthFolderName: request.monthFolderName, requestId: request.requestId, username, role,
+            auditDetails: { original: entry.xrayImageId, replacement: replacement.xrayImageId },
+          });
+          setReplacementDialog(null);
+          setStatusMsg(direct.ok
+            ? { type: "ok", text: getLabels().ew_replacement_direct_done }
+            : { type: "error", text: getLabels().ew_replacement_direct_failed.replace("{error}", direct.error) });
+          await loadData({ silent: true });
+          if (direct.ok) selectEntry(replacement.xrayImageId);
+          return;
+        }
         setReplacementDialog(null);
         setStatusMsg({ type: "ok", text: "تم إرسال طلب الاستبدال — بانتظار موافقة المشرف." });
         // Silent for the same reason as the recommended-replacement branch above —

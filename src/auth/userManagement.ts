@@ -745,6 +745,18 @@ export function readUserManagementState(): UserManagementState {
   return runtimeUserManagementState ?? createEmptyUserManagementState();
 }
 
+/**
+ * A user's Arabic display name for tables and exports, falling back to the
+ * given text when it names no known user (a deleted account, or a value that
+ * is not a username at all) — never blank.
+ */
+export function userDisplayName(username: string | null | undefined): string {
+  const key = (username ?? "").trim();
+  if (!key) return "";
+  const user = readUserManagementState().users.find((u) => u.username === key);
+  return user?.displayName?.trim() || key;
+}
+
 export function writeUserManagementState(
   state: UserManagementStateInput,
   notify = true

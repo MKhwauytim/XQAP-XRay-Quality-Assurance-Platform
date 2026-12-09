@@ -39,7 +39,7 @@ export type LoadState = "idle" | "loading" | "ready" | "error";
 export type OpResult = { ok: true } | { ok: false; error: string };
 export type BulkOutcome = { requestId: string; label: string; ok: boolean; error?: string };
 
-function approvalErrorMsg(result: Exclude<ApprovalResult, { ok: true }>): string {
+export function approvalErrorMsg(result: Exclude<ApprovalResult, { ok: true }>): string {
   const L = getLabels();
   switch (result.code) {
     case "already-reviewed":
@@ -375,6 +375,7 @@ export function useApprovalData(directoryHandle: DirectoryHandleLike) {
         monthFolderName: request.monthFolderName,
         requestId: request.requestId,
         reviewedBy: username,
+        reviewedByRole: role,
         reviewNotes: notes,
       });
       if (result.ok) {
@@ -430,6 +431,7 @@ export function useApprovalData(directoryHandle: DirectoryHandleLike) {
         monthFolderName: request.monthFolderName,
         requestId: request.requestId,
         reviewedBy: username,
+        reviewedByRole: role,
         reviewNotes: notes,
       });
       if (result.ok) {

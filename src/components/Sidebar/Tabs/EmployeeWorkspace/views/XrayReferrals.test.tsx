@@ -1136,7 +1136,7 @@ describe("XrayReferrals bulk reassignment (oversight roles)", () => {
 
     fireEvent.change(within(dialog).getByLabelText(/الموظف المستلم/), { target: { value: "jalgahamdi" } });
     await waitFor(() =>
-      expect(within(dialog).getByText(/سيتم إرسال طلب إحالة 1 عينة إلى jalgahamdi/)).toBeInTheDocument()
+      expect(within(dialog).getByText(/سيتم إرسال طلب إحالة 1 عينة إلى jalgahamdi واعتماده فوراً/)).toBeInTheDocument()
     );
     fireEvent.change(within(dialog).getByLabelText(/سبب الإحالة/), { target: { value: "إعادة توزيع العمل" } });
     fireEvent.click(within(dialog).getByLabelText(/أؤكد مراجعة الملخص/));
@@ -1192,7 +1192,7 @@ describe("XrayReferrals bulk reassignment (oversight roles)", () => {
     fireEvent.change(within(dialog).getByLabelText(/الموظف المستلم/), { target: { value: "jalgahamdi" } });
 
     await waitFor(() =>
-      expect(within(dialog).getByText(/سيتم إرسال طلب إحالة 1 عينة إلى jalgahamdi/)).toBeInTheDocument()
+      expect(within(dialog).getByText(/سيتم إرسال طلب إحالة 1 عينة إلى jalgahamdi واعتماده فوراً/)).toBeInTheDocument()
     );
     // The terminal row never entered the id list, so there is nothing to skip
     // and no warning to show — the count on the button was already the truth.
@@ -1251,7 +1251,7 @@ describe("XrayReferrals bulk reassignment (oversight roles)", () => {
     fireEvent.change(within(dialog).getByLabelText(/الموظف المستلم/), { target: { value: "jalgahamdi" } });
 
     await waitFor(() =>
-      expect(within(dialog).getByText(/سيتم إرسال طلب إحالة 1 عينة إلى jalgahamdi/)).toBeInTheDocument()
+      expect(within(dialog).getByText(/سيتم إرسال طلب إحالة 1 عينة إلى jalgahamdi واعتماده فوراً/)).toBeInTheDocument()
     );
     expect(within(dialog).getByText(/لن يتم تضمين 1 عينة/)).toBeInTheDocument();
     expect(within(dialog).getByText(/معيّنة للموظف المستهدف بالفعل/)).toBeInTheDocument();
@@ -1260,13 +1260,15 @@ describe("XrayReferrals bulk reassignment (oversight roles)", () => {
     fireEvent.click(within(dialog).getByLabelText(/أؤكد مراجعة الملخص/));
     fireEvent.click(within(dialog).getByRole("button", { name: "إرسال طلب الإحالة" }));
 
+    // A supervisor may approve transfers, so the request is approved in the same click (owner, 2026-12-08).
     await waitFor(() =>
-      expect(screen.getByText(/تم إرسال طلب إحالة 1 عينة إلى jalgahamdi.*تم تخطي 1 عينة/)).toBeInTheDocument()
+      expect(screen.getByText(/تمت إحالة 1 عينة إلى jalgahamdi مباشرة.*تم تخطي 1 عينة/)).toBeInTheDocument()
     );
 
     const referrals = await loadReferralLog(root, MONTH);
     expect(referrals.requests).toHaveLength(1);
     expect(referrals.requests[0]!.xrayImageIds).toEqual(["IMG-2"]);
+    expect(referrals.requests[0]!.status).toBe("approved");
   });
 
   it("refuses to request a transfer of a case its owner already answered, and writes no request (field report 2026-12-01)", async () => {
@@ -1514,7 +1516,7 @@ describe("XrayReferrals bulk reassignment (oversight roles)", () => {
     });
   });
 
-  it("creates a pending request against the CURRENT owner of the samples, applying nothing — even for a supervisor who can approve it themselves", async () => {
+  it("files the request against the CURRENT owner and, for a supervisor who may approve it, approves it in the same click", async () => {
     writeSession({ role: "supervisor", username: "sup-1", loginAt: new Date().toISOString() });
     writeUserManagementState(createEmptyUserManagementState(), false);
 
@@ -1532,10 +1534,11 @@ describe("XrayReferrals bulk reassignment (oversight roles)", () => {
     const dialog = await waitFor(() => screen.getByRole("dialog"), { timeout: 5000 });
     fireEvent.change(within(dialog).getByLabelText(/الموظف المستلم/), { target: { value: "jalgahamdi" } });
 
-    // The dialog must say the click submits a request, not that it moves samples.
+    // The dialog says the click moves the samples now (owner, 2026-12-08: a
+    // supervisor or admin skips the approval desk).
     await waitFor(() =>
       expect(
-        within(dialog).getByText(/سيتم إرسال طلب إحالة 2 عينة إلى jalgahamdi — بانتظار الاعتماد/)
+        within(dialog).getByText(/سيتم إرسال طلب إحالة 2 عينة إلى jalgahamdi واعتماده فوراً/)
       ).toBeInTheDocument()
     );
     fireEvent.change(within(dialog).getByLabelText(/سبب الإحالة/), { target: { value: "إعادة توزيع العمل" } });
@@ -1543,16 +1546,17 @@ describe("XrayReferrals bulk reassignment (oversight roles)", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "إرسال طلب الإحالة" }));
 
     await waitFor(() =>
-      expect(screen.getByText(/بانتظار موافقة المشرف/)).toBeInTheDocument()
+      expect(screen.getByText(/تمت إحالة 2 عينة إلى jalgahamdi مباشرة/)).toBeInTheDocument()
     );
 
-    // Nothing moved: the samples still belong to emp-a until someone approves.
+    // Both samples moved, each by an event carrying the request id.
     const log = await loadDistributionLog(root, MONTH);
-    expect(log.events.filter((e) => e.eventType === "reassigned")).toHaveLength(0);
+    expect(log.events.filter((e) => e.eventType === "reassigned")).toHaveLength(2);
 
+    // The record of who asked, when and for which cases is still written.
     const referrals = await loadReferralLog(root, MONTH);
     expect(referrals.requests).toHaveLength(1);
-    expect(referrals.requests[0]!.status).toBe("pending");
+    expect(referrals.requests[0]!.status).toBe("approved");
     expect(referrals.requests[0]!.fromEmployee).toBe("emp-a");
     expect(referrals.requests[0]!.toEmployee).toBe("jalgahamdi");
     expect(referrals.requests[0]!.xrayImageIds.sort()).toEqual(["IMG-1", "IMG-2"]);

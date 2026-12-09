@@ -49,6 +49,7 @@ import { submitReassignmentRequests } from "../../../../../data/referral/submitR
 import { assignUndistributedCases } from "../../../../../data/referral/assignUndistributed";
 import { isReassignEligible } from "../../../../../data/referral/planReassignment";
 import { submittedCaseIds } from "./XrayReferrals/answeredCases";
+import { isNoImageSubmission } from "../../../../../data/answers/noImageAnswer";
 import { appendWorkspaceAction, recordAction } from "../../../../../data/audit/actionLog";
 import type { ReplacementIndexRow } from "../../../../../data/population/replacementIndexTypes";
 import type { StageAliasMappings } from "../../../../../data/population/populationConfig";
@@ -94,11 +95,13 @@ import {
 import {
   getPendingReferralIds,
   getPendingReplacementIds,
+  hasPendingTransferOnCase,
   loadReferralLog,
   loadReplacementLog,
 } from "../../../../../data/referral/referralStorage";
 import { submitReopenRequest } from "../../../../../data/referral/requestReopen";
 import { ReopenFilteredButton } from "./XrayReferrals/ReopenFilteredButton";
+import { approveOwnReferrals } from "./XrayReferrals/approveOwnRequest";
 import { useLabels } from "../../../../../data/labels/useLabels";
 import type { Labels } from "../../../../../data/labels/labelsStore";
 import { formatStageLabel } from "../../../../../data/population/stageHelpers";
@@ -131,6 +134,7 @@ import {
   buildReferralColumnPreset,
   persistReferralColumnPreset,
   persistReferralSplitRatio,
+  resolveReferralColumnPreset,
 } from "./XrayReferrals/columnPreset";
 import { computePersonalStats } from "./XrayReferrals/personalStats";
 import { useCaseFilter } from "./XrayReferrals/caseFilter";
@@ -473,11 +477,15 @@ export function createSaveAnswerHandler(deps: {
    *  else, and unseen by the approval's own answered check while it is still
    *  in this browser's outbox (field report 2026-12-01). */
   hasOwnPendingRequest?: (xrayImageId: string) => boolean;
+  /** The same question asked of the share right before saving, for the case's
+   *  assignee and in the case's own folder — see `hasPendingTransferOnCase`. */
+  hasPendingRequestOnDisk?: (xrayImageId: string, assignee: string) => Promise<boolean>;
 }) {
   const {
     directoryHandle, username, role, activeTpl, selMonth,
     canSubmitAnswers, canAnswerOnBehalf, setAnswers, setStatusMsg,
     ownBroadcastRef, setDirtyEntryId, recordLocalSubmission, markUnsynced, hasOwnPendingRequest,
+    hasPendingRequestOnDisk,
   } = deps;
   return async function handleSave(
     entry: DistributionEntry, ans: FieldAnswer[]
@@ -503,7 +511,8 @@ export function createSaveAnswerHandler(deps: {
       setStatusMsg({ type: "error", text });
       return { ok: false, message: text };
     }
-    if (forUser === username && hasOwnPendingRequest?.(xrayImageId)) {
+    if ((forUser === username && hasOwnPendingRequest?.(xrayImageId))
+      || (await hasPendingRequestOnDisk?.(xrayImageId, forUser))) {
       const text = getLabels().ew_answer_blocked_pending_request;
       setStatusMsg({ type: "error", text });
       return { ok: false, message: text };
@@ -837,6 +846,8 @@ export default function XrayReferrals({ directoryHandle }: Props) {
   const canResizeLayout = can("resize-referral-layout");
   const canRequestReplacement = canMutate("request-replacement");
   const canSubmitReferrals = canMutate("submit-referrals");
+  const canApproveReferrals = canMutate("approve-referrals");
+  const canApproveReplacements = canMutate("approve-replacements");
   // Oversight-only: select rows and request reassignment in one action, via the same approval flow as إحالة/استبدال (submitReassignmentRequests).
   const canBulkReassignReferrals = canMutate("bulk-reassign-referrals");
   /**
@@ -957,9 +968,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
       loadUserBrowsePreset(directoryHandle, username),
     ])
       .then(([adminFile, userFile]) => {
-      // Personal-over-admin: a user's own saved column layout wins; the admin
-      // shared preset is only the default for users who never customized.
-      const p = userFile.browseData[REFERRALS_PRESET_KEY] ?? adminFile.browseData[REFERRALS_PRESET_KEY];
+      const p = resolveReferralColumnPreset(adminFile.browseData[REFERRALS_PRESET_KEY], userFile.browseData[REFERRALS_PRESET_KEY], canConfigureColumns);
       if (p) {
         setColPreset({
           order:   p.columnOrder,
@@ -974,7 +983,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
       })
       .catch(logRejection("xrayReferrals:loadBrowsePresets"));
   // eslint-disable-next-line react-hooks/exhaustive-deps -- applyTemplate is intentionally excluded; it is recreated on every render and including it would trigger an infinite loop
-  }, [baseColumns, directoryHandle, username]);
+  }, [baseColumns, directoryHandle, username, canConfigureColumns]);
 
   // O(1) answer lookup keyed by `${xrayImageId}::${answeredBy}`.
   const answersMap = useMemo(() => {
@@ -1604,6 +1613,13 @@ export default function XrayReferrals({ directoryHandle }: Props) {
     canSubmitAnswers, canAnswerOnBehalf, setAnswers, setStatusMsg,
     ownBroadcastRef: ownAnswerBroadcastRef, setDirtyEntryId, recordLocalSubmission: localSubmissions.record, markUnsynced,
     hasOwnPendingRequest: (id) => pendingReferralIds.has(id) || pendingReplacementIds.has(id),
+    // An unreachable share must not block saving into the outbox; the
+    // in-memory check above still applies then.
+    hasPendingRequestOnDisk: (id, assignee) =>
+      hasPendingTransferOnCase(directoryHandle, folderForRow(id), assignee, id).catch((error: unknown) => {
+        logError("xrayReferrals:hasPendingTransferOnCase", error);
+        return false;
+      }),
   });
 
   // Both reopen handlers live at module scope (createReopenHandlers, above) to
@@ -1628,14 +1644,17 @@ export default function XrayReferrals({ directoryHandle }: Props) {
     reload: loadData,
     ownBroadcastRef: ownAnswerBroadcastRef,
   });
+  // «لا يوجد صورة» answers are معلّقة, not finished: they may be transferred or replaced.
+  const isOnHoldAnswer = (answer: ItemAnswer): boolean =>
+    isNoImageSubmission(answer, resolveTemplateForAnswer(answer, templatesById, activeTpl));
   const {
     replacementDialog, setReplacementDialog, replacementError, setReplacementError, replacementBusy,
     openReplacementDialog, handleReplace,
   } = useReplacementFlow({
-    directoryHandle, username, role, selMonth, canRequestReplacement, sampleMaster, allEntries,
+    directoryHandle, username, role, selMonth, canRequestReplacement, canApproveReplacements, sampleMaster, allEntries,
     pendingReplacementIds, stageMappings, setSampleMaster, setAllEntries, setStatusMsg,
     folderForRow, loadData, selectEntry,
-    isAnswered: (entry) => submittedCaseIds([entry.xrayImageId], () => entry.assignedTo, answersMap).length > 0,
+    isAnswered: (entry) => submittedCaseIds([entry.xrayImageId], () => entry.assignedTo, answersMap, isOnHoldAnswer).length > 0,
   });
 
   // ── Selection helpers ──────────────────────────────────────────────────────
@@ -1657,7 +1676,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
       return;
     }
     if (!reassignModal || !selMonth) return;
-    const answeredIds = submittedCaseIds(reassignModal.xrayImageIds, (id) => entriesById.get(id)?.assignedTo, answersMap);
+    const answeredIds = submittedCaseIds(reassignModal.xrayImageIds, (id) => entriesById.get(id)?.assignedTo, answersMap, isOnHoldAnswer);
     if (answeredIds.length > 0) {
       setReassignError(getLabels().ew_request_blocked_answered.replace("{ids}", answeredIds.join("، ")));
       return;
@@ -1708,7 +1727,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
         else byFolder.set(folder, [id]);
       }
 
-      const createdRequests: { fromEmployee: string; xrayImageIds: string[] }[] = [];
+      const createdRequests: { folder: string; requestId: string; fromEmployee: string; xrayImageIds: string[] }[] = [];
       let skippedTotal = 0;
       for (const folder of [...byFolder.keys()].sort()) {
         const requested = await submitReassignmentRequests({
@@ -1728,7 +1747,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
           setReassignError(requested.error ?? "حدث خطأ غير متوقع أثناء إرسال طلب إعادة التعيين.");
           return;
         }
-        createdRequests.push(...requested.createdRequests);
+        createdRequests.push(...requested.createdRequests.map((group) => ({ ...group, folder })));
         skippedTotal += requested.skipped.length;
       }
 
@@ -1757,8 +1776,22 @@ export default function XrayReferrals({ directoryHandle }: Props) {
           source: reassignModal.source,
         },
       });
+      // A user who may approve transfers skips the approval desk (owner,
+      // 2026-12-08): the request record is written above, then approved here.
+      const direct = canApproveReferrals
+        ? await approveOwnReferrals({ directoryHandle, requests: createdRequests, toEmployee, username, role })
+        : null;
       setReassignModal(null);
       clearSelection();
+      if (direct) {
+        setStatusMsg(direct.firstError === null
+          ? { type: "ok", text: getLabels().ew_referral_direct_done.replace("{n}", String(direct.approvedSamples)).replace("{name}", toEmployee)
+              + (skippedTotal > 0 ? ` تم تخطي ${skippedTotal} عينة.` : "") }
+          : { type: "error", text: getLabels().ew_referral_direct_partial.replace("{n}", String(direct.approvedSamples)).replace("{error}", direct.firstError) });
+        await loadData({ silent: true });
+        notifyLocalDataChange(["requests", "distribution"]);
+        return;
+      }
       const requestCountText = createdRequests.length > 1
         ? ` (${createdRequests.length} طلبات — طلب لكل موظف مصدر)`
         : "";
@@ -1833,6 +1866,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
         labels={L}
         canManage={canManagePendingCorrections}
         onChanged={() => loadData({ silent: true })}
+        folderForEntry={(entry) => folderForRow(entry.xrayImageId)}
       />
 
       {statusMsg && (
@@ -1928,11 +1962,16 @@ export default function XrayReferrals({ directoryHandle }: Props) {
         // the row tracks are placed by line number (see XrayReferrals.css): the
         // selection bar is conditional, and auto-placement would re-flow the
         // panel underneath the pagination the moment it appeared.
-        const showSelectionBar = (canReassignSamples || canSubmitAnswers) && entries.length > 0;
-        // Bulk reopen request: the user's own submitted cases among the filtered rows.
-        const reopenCases = canSubmitAnswers
-          ? filteredTableEntries
-              .filter((e) => e.assignedTo === username && e.status !== "replaced" && isStudied(e))
+        const showSelectionBar = (canReassignSamples || canSubmitAnswers || canReopenAnswer) && entries.length > 0;
+        // Bulk reopen: the selected rows, else every filtered row. An employee
+        // asks for their own submitted cases; a supervisor/admin holding
+        // `ew.reopenAnswer` reopens anyone's at once (owner, 2026-12-08).
+        const reopenSource = selectedIds.size > 0
+          ? filteredTableEntries.filter((e) => selectedIds.has(e.xrayImageId))
+          : filteredTableEntries;
+        const reopenCases = canSubmitAnswers || canReopenAnswer
+          ? reopenSource
+              .filter((e) => (canReopenAnswer || e.assignedTo === username) && e.status !== "replaced" && isStudied(e))
               .map((e) => ({ monthFolderName: folderForRow(e.xrayImageId), xrayImageId: e.xrayImageId, assignedTo: e.assignedTo }))
           : [];
         const tableEl = (
@@ -1948,13 +1987,13 @@ export default function XrayReferrals({ directoryHandle }: Props) {
                 onSelectAllFiltered={() => selectAll(selectableVisibleIds)}
                 onClear={clearSelection}
                 canReassign={canReassignSamples}
-                extraActions={canSubmitAnswers && (
+                extraActions={(canSubmitAnswers || canReopenAnswer) && (
                   <ReopenFilteredButton
                     directoryHandle={directoryHandle}
                     cases={reopenCases}
                     username={username}
                     role={role}
-                    instant={canReopenInstant}
+                    instant={canReopenInstant || canReopenAnswer}
                     onDone={(instant) => { void handleBulkReopenDone(instant); }}
                   />
                 )}
@@ -2164,6 +2203,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
           currentUser={username}
           busy={reassignBusy}
           error={reassignError}
+          direct={canApproveReferrals}
           onClose={() => {
             if (reassignBusy) return;
             setReassignModal(null);

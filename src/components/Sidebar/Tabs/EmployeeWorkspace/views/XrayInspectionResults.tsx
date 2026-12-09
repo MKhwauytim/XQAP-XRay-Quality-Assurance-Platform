@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarOff, RotateCw, StickyNote } from "lucide-react";
 import { readSession } from "../../../../../auth/authSession";
 import { usePermissions } from "../../../../../auth/usePermissions";
+import { userDisplayName } from "../../../../../auth/userManagement";
 import { recordAction } from "../../../../../data/audit/actionLog";
 import { PageHeader } from "../../../../../components/PageHeader/PageHeader";
 import { logError, logRejection } from "../../../../../data/storage/errorLogger";
@@ -37,6 +38,7 @@ import {
 } from "../../../../../data/referral/referralStorage";
 import type { ReferralRequest, ReplacementRequest } from "../../../../../data/referral/referralTypes";
 import { loadAdminBrowsePreset, loadUserBrowsePreset } from "../../../../../data/preferences/browsePresetStorage";
+import { resolveReferralColumnPreset } from "./XrayReferrals/columnPreset";
 import { useColumnPreset } from "../../../../../data/preferences/useColumnPreset";
 import {
   notifyLocalDataChange,
@@ -73,7 +75,8 @@ import { certScanStatusFilterProps } from "./certScanColumn";
 import { loadAllMonthsResults } from "./allMonthsResults";
 import { formatMonthFolderShortLabel } from "../../../../../data/population/monthFolder";
 import ResultsTracking from "./ResultsTracking/ResultsTracking";
-import { classifyAnswerState, trackingDoneAt, type TrackingRow } from "../../../../../data/tracking/deadlineTracking";
+import { answerStatusLabel } from "./answerStatusDisplay";
+import { classifyAnswerState, displayAnswerState, trackingDoneAt, type TrackingRow } from "../../../../../data/tracking/deadlineTracking";
 import type { StageAliasMappings } from "../../../../../data/population/populationConfig";
 import { useWorkspaceStageMappings } from "../../../../../hooks/useWorkspaceStageMappings";
 import { useTabActive } from "../../../../../app/tabActiveContext";
@@ -103,7 +106,7 @@ function buildSampleColumns(L: Labels): DataTableCol<DistributionEntry>[] {
     { id: "caseOrigin",             label: L.case_origin_column,            widthFr: 9,  filterKind: "multiselect", accessor: (e) => caseOriginLabel(e.xrayImageId) },
     { id: "movementStatus",         label: "حركة العينة",                   widthFr: 10, filterKind: "multiselect", accessor: () => null },
     { id: "stage",                  label: L.col_stage,                     widthFr: 8,  accessor: (e) => formatStageLabel(e.row.stage) },
-    { id: "assignedTo",             label: L.col_xray_quality_expert,       widthFr: 9,  accessor: (e) => e.assignedTo },
+    { id: "assignedTo",             label: L.col_xray_quality_expert,       widthFr: 9,  accessor: (e) => userDisplayName(e.assignedTo) },
     { id: "movementFrom",           label: "من",                            widthFr: 9,  accessor: () => null },
     { id: "movementTo",             label: "إلى",                           widthFr: 9,  accessor: () => null },
     { id: "portName",               label: L.col_port_name,                 widthFr: 13, accessor: (e) => e.row.portName },
@@ -115,6 +118,8 @@ function buildSampleColumns(L: Labels): DataTableCol<DistributionEntry>[] {
         { value: "all",             label: L.status_all },
         { value: L.status_completed, label: L.status_completed },
         { value: L.status_on_hold,   label: L.status_on_hold },
+        { value: L.status_reopened,  label: L.status_reopened },
+        { value: L.status_draft,     label: L.status_draft },
         { value: L.status_pending,   label: L.status_pending },
         { value: L.status_replaced,  label: L.status_replaced },
       ],
@@ -220,6 +225,7 @@ export default function XrayInspectionResults({ directoryHandle, active = true, 
   // straight from this results list (chiefly for a "معلق" no-image case whose
   // image later turns up) — see ReopenCaseAction below.
   const canReopenAnswer = canMutate("ew.reopenAnswer");
+  const canConfigureReferralColumns = canMutate("configure-referral-columns");
 
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const { months, selection: globalMonth } = useGlobalMonth();
@@ -286,9 +292,8 @@ export default function XrayInspectionResults({ directoryHandle, active = true, 
       loadUserBrowsePreset(directoryHandle, username),
     ])
       .then(([adminFile, userFile]) => {
-        // Personal-over-admin: a user's own saved layout wins; the admin shared
-        // preset is only the default for users who never customized their columns.
-        const preset = userFile.browseData[REFERRALS_PRESET_KEY] ?? adminFile.browseData[REFERRALS_PRESET_KEY];
+        // Same rule as the queue that writes this preset (resolveReferralColumnPreset).
+        const preset = resolveReferralColumnPreset(adminFile.browseData[REFERRALS_PRESET_KEY], userFile.browseData[REFERRALS_PRESET_KEY], canConfigureReferralColumns);
         if (preset) {
           setReferralColConfig({
             order: preset.columnOrder,
@@ -306,7 +311,7 @@ export default function XrayInspectionResults({ directoryHandle, active = true, 
         setReferralColConfig(loadLocalReferralColConfig() ?? buildDefaultReferralColConfig(sampleColumns));
       })
       .catch(logRejection("xrayInspectionResults:loadBrowsePresets"));
-  }, [directoryHandle, sampleColumns, username]);
+  }, [directoryHandle, sampleColumns, username, canConfigureReferralColumns]);
 
   // No selected on-disk month (empty workspace or a pending new month) → empty, ready state.
   useEffect(() => {
@@ -1500,8 +1505,8 @@ function getSampleColumnValue(
 ): string | null {
   if (column.id === "stage") return formatStageLabel(row.entry.row.stage, stageMappings);
   if (column.id === "movementStatus") return getMovementStatusLabel(row.movement.status);
-  if (column.id === "movementFrom") return row.movement.from;
-  if (column.id === "movementTo") return row.movement.to;
+  if (column.id === "movementFrom") return row.movement.from === null ? null : userDisplayName(row.movement.from);
+  if (column.id === "movementTo") return row.movement.to === null ? null : userDisplayName(row.movement.to);
   if (column.id === "answerStatus") {
     const rowTemplate = resolveTemplateForAnswer(row.answer, templatesById, fallbackTemplate);
     return getAnswerStatusLabel(row.answer, row.entry.status, rowTemplate, labels);
@@ -1523,11 +1528,7 @@ function getAnswerStatusLabel(
   template: TemplateSchema | null,
   labels: Labels
 ): string {
-  const state = classifyAnswerState(entryStatus, answer, template);
-  if (state === "completed") return labels.status_completed;
-  if (state === "replaced") return labels.status_replaced;
-  if (state === "hold") return labels.status_on_hold;
-  return labels.status_pending;
+  return answerStatusLabel(displayAnswerState(entryStatus, answer, template), labels);
 }
 
 function formatAnswerValue(field: TemplateField, value: string | number | boolean | null): string | null {

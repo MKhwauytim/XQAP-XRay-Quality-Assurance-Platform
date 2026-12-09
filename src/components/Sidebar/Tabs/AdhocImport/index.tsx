@@ -17,6 +17,7 @@ import { subscribeToDataRefresh } from "../../../../data/workspace/dataRefreshSi
 import { useLabels } from "../../../../data/labels/useLabels";
 import { formatDateTime } from "../../../../utils/formatting";
 import { logError } from "../../../../data/storage/errorLogger";
+import { loadPreviouslyAttachedKeys, markPreviouslyAttached } from "../../../../data/adhocImport/adhocPriorImports";
 import { recordAction } from "../../../../data/audit/actionLog";
 import { listMonthFolders } from "../../../../data/population/populationStorage";
 import type { MonthFolderInfo } from "../../../../data/population/monthFolder";
@@ -742,6 +743,8 @@ export default function AdhocImportTab() {
   const [notes, setNotes] = useState<string[]>([]);
   const [selectedRowKeys, setSelectedRowKeys] = useState<Set<string>>(new Set());
   const [showCloseConfirm, setShowCloseConfirm] = useState(false);
+  /** Cases other imports already attached (period::id), for the import being edited. */
+  const [attached, setAttached] = useState<{ importId: string; keys: Set<string>; failed: boolean } | null>(null);
 
   const workspaceReady = workspaceStatus === "ready" && directoryHandle !== null;
   const canIngest = canMutate("adhoc-import.ingest");
@@ -1085,12 +1088,30 @@ export default function AdhocImportTab() {
     return null;
   }, [editor, isHistorical, rawValuesByRowKey, L]);
 
+  // Read when an import is opened, so step 2 → 3 can skip cases another import
+  // already attached for the same period (owner, 2026-12-08).
+  const editingImportId = editor?.record.importId ?? null;
+  useEffect(() => {
+    if (!directoryHandle || editingImportId === null) return;
+    let live = true;
+    loadPreviouslyAttachedKeys(directoryHandle, editingImportId)
+      .then((keys) => { if (live) setAttached({ importId: editingImportId, keys, failed: false }); })
+      .catch((err: unknown) => {
+        logError("AdhocImport.loadPreviouslyAttached", err);
+        if (live) setAttached({ importId: editingImportId, keys: new Set(), failed: true });
+      });
+    return () => { live = false; };
+  }, [directoryHandle, editingImportId]);
+  // null while the open import's check is still loading.
+  const attachedKeys = attached !== null && attached.importId === editingImportId ? attached.keys : null;
+  const attachedKeysFailed = attached !== null && attached.importId === editingImportId && attached.failed;
+
   const canAdvance = useMemo(() => {
     if (editor === null) return false;
     if (editor.step === 1) return includedTables.length > 0;
-    if (editor.step === 2) return requiredUnmapped.length === 0;
+    if (editor.step === 2) return requiredUnmapped.length === 0 && attachedKeys !== null;
     return false;
-  }, [editor, includedTables, requiredUnmapped]);
+  }, [editor, includedTables, requiredUnmapped, attachedKeys]);
 
   const goNext = useCallback(() => {
     setEditor((previous) => {
@@ -1104,7 +1125,7 @@ export default function AdhocImportTab() {
       // rows on screen. One `seenIds` set spans every sheet, so a duplicate
       // identity in sheet 2 is caught against sheet 1.
       const seenIds = new Set<string>();
-      const rows = previous.tables
+      const projected = previous.tables
         .filter((table) => previous.activeSheets.includes(table.sheetName))
         .flatMap((table) =>
           projectTable({
@@ -1115,10 +1136,11 @@ export default function AdhocImportTab() {
             seenIds,
           })
         );
+      const rows = markPreviouslyAttached(projected, previous.record, attachedKeys ?? new Set());
       return { ...previous, step: 3, record: { ...previous.record, rows } };
     });
     setSelectedRowKeys(new Set());
-  }, []);
+  }, [attachedKeys]);
 
   const goBack = useCallback(() => {
     setEditor((previous) =>
@@ -1693,6 +1715,12 @@ export default function AdhocImportTab() {
                 <span className="adhoc-blocked" role="status">
                   {L.adhoc_wizard_blocked_required}
                 </span>
+              )}
+              {editor.step === 2 && attachedKeys === null && (
+                <span className="adhoc-import-empty" role="status">{L.adhoc_wizard_checking_attached}</span>
+              )}
+              {editor.step === 2 && attachedKeysFailed && (
+                <span className="adhoc-blocked" role="status">{L.adhoc_wizard_attached_check_failed}</span>
               )}
             </div>
           )}

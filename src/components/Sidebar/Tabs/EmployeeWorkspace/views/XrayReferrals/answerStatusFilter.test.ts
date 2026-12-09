@@ -160,11 +160,37 @@ describe("buildAnswerStatusFilter", () => {
       expect(match(entry(), "answerStatus", statusFilter("on_hold"))).toBe(false);
     });
 
-    it("matches a draft (not yet submitted) answer", () => {
-      const draft = answer({ status: "draft" });
+    it("matches a draft with no values yet", () => {
+      const draft = answer({ status: "draft", submittedAt: null, answers: [{ fieldId: "f-has-image", value: null }] });
       const map = new Map([[`IMG-1::emp-1`, draft]]);
       const match = buildAnswerStatusFilter(map, template());
       expect(match(entry(), "answerStatus", statusFilter("pending"))).toBe(true);
+    });
+
+    it("does NOT match a draft that already holds answers — that case was started", () => {
+      const draft = answer({ status: "draft", submittedAt: null });
+      const map = new Map([[`IMG-1::emp-1`, draft]]);
+      const match = buildAnswerStatusFilter(map, template());
+      expect(match(entry(), "answerStatus", statusFilter("pending"))).toBe(false);
+      expect(match(entry(), "answerStatus", statusFilter("draft"))).toBe(true);
+    });
+
+    it("files a reopened answer under «أُعيد فتحها», not «لم تُبدأ»", () => {
+      const reopened = answer({
+        status: "draft",
+        submittedAt: null,
+        history: [{ action: "reopened", at: "2026-08-26T00:00:00.000Z", by: "sup", reason: "x", previousSubmittedAt: "2026-08-25T00:00:00.000Z" }],
+      });
+      const map = new Map([[`IMG-1::emp-1`, reopened]]);
+      const match = buildAnswerStatusFilter(map, template());
+      expect(match(entry(), "answerStatus", statusFilter("reopened"))).toBe(true);
+      expect(match(entry(), "answerStatus", statusFilter("pending"))).toBe(false);
+    });
+
+    it("treats an entry completed by a supervisor as completed even without an answer", () => {
+      const match = buildAnswerStatusFilter(new Map(), template());
+      expect(match(entry({ status: "completed" }), "answerStatus", statusFilter("submitted"))).toBe(true);
+      expect(match(entry({ status: "completed" }), "answerStatus", statusFilter("pending"))).toBe(false);
     });
   });
 });

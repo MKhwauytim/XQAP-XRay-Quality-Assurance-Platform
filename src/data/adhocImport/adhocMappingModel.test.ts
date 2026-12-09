@@ -242,43 +242,16 @@ describe("findMappingIssues", () => {
     const mapping = autoDetectMapping(["اسم المنفذ"], ADHOC_FIELD_CATALOG);
     const issues = findMappingIssues(mapping, ADHOC_FIELD_CATALOG);
 
-    expect(issues.map((issue) => issue.kind)).toEqual([
-      "required-unmapped",
-      "required-unmapped",
-      "required-unmapped",
-    ]);
-    expect(issues.map((issue) => issue.fieldKey)).toEqual([
-      "xrayImageId",
-      "xrayLevelOneResult",
-      "xrayLevelTwoResult",
-    ]);
+    expect(issues.map((issue) => issue.fieldKey)).toEqual(["xrayImageId"]);
+    expect(issues[0].kind).toBe("required-unmapped");
     expect(issues[0].message).toContain("معرف الأشعة");
-    // The one header the file does carry, and every other optional field, are
-    // silent — only the required three are reported.
-    expect(issues.some((issue) => issue.fieldKey === "portName")).toBe(false);
-    expect(issues.some((issue) => issue.fieldKey === "stage")).toBe(false);
   });
 
-  it("reports both result fields when a bare image list binds neither", () => {
-    // The operator-visible half of the "no fabricated result" rule: a file that
-    // is nothing but image ids maps `xrayImageId` and stops, and the screen has
-    // to say what is still missing rather than let the import proceed and
-    // invent a clinical result per row.
+  it("a bare image list has nothing left to map — the results are optional", () => {
+    // Owner, 2026-12-08: a case without L1/L2 results still enters, with the
+    // results stored as "" ("not yet recorded"), never an invented verdict.
     const mapping = autoDetectMapping(["معرف الأشعة"], ADHOC_FIELD_CATALOG);
-    const issues = findMappingIssues(mapping, ADHOC_FIELD_CATALOG);
-
-    expect(issues).toEqual([
-      {
-        kind: "required-unmapped",
-        fieldKey: "xrayLevelOneResult",
-        message: 'الحقل الإلزامي "نتيجة المستوى الأول" غير مرتبط بأي عمود أو قيمة ثابتة.',
-      },
-      {
-        kind: "required-unmapped",
-        fieldKey: "xrayLevelTwoResult",
-        message: 'الحقل الإلزامي "نتيجة المستوى الثاني" غير مرتبط بأي عمود أو قيمة ثابتة.',
-      },
-    ]);
+    expect(findMappingIssues(mapping, ADHOC_FIELD_CATALOG)).toEqual([]);
   });
 
   it("treats a blank constant on a required field as unmapped", () => {

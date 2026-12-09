@@ -15,7 +15,7 @@
  *    assigned to the requesting employee in an active state — otherwise abort
  *    without auto-denying the request.
  * 3b. Answered check: no id may already carry a submitted answer from the
- *    requester. Moving or retiring it would leave the answer filed under the
+ *    requester (a «لا يوجد صورة» answer is reopened instead — see refuseIfAnswered). Moving or retiring it would leave the answer filed under the
  *    requester while the case belongs to someone else (or no longer exists), so
  *    finished work read as not inspected everywhere. The reviewer is told to
  *    deny the request (or reopen the answer) instead.
@@ -70,16 +70,35 @@ export type DenyResult =
   | { ok: false; code: "already-reviewed" }
   | { ok: false; code: "decision-failed"; error: string };
 
-/** Step 3b: refuse when the requester already submitted an answer (see `checkAnsweredCases`). */
+/**
+ * Step 3b: refuse when the requester already submitted a real answer (see
+ * `checkAnsweredCases`). A «لا يوجد صورة» (معلّقة) answer is not finished work,
+ * so it does not block: it is reopened here, before the case moves, so it is
+ * never left filed as submitted under the old owner. Reopening is idempotent,
+ * so a retry after a later failure re-checks as clear and moves on.
+ */
 async function refuseIfAnswered(
   directoryHandle: DirectoryHandleLike,
   monthFolderName: string,
   requester: string,
-  xrayImageIds: readonly string[]
+  xrayImageIds: readonly string[],
+  reviewer: { reviewedBy: string; reviewedByRole: string; reason: string }
 ): Promise<Extract<ApprovalResult, { ok: false }> | null> {
-  const check = await checkAnsweredCases(directoryHandle, monthFolderName, requester, xrayImageIds);
+  const check = await checkAnsweredCases(directoryHandle, monthFolderName, requester, xrayImageIds, { allowOnHold: true });
   if (check.kind === "unverifiable") return { ok: false, code: "answers-unverifiable" };
   if (check.kind === "answered") return { ok: false, code: "already-answered", answeredIds: check.xrayImageIds };
+  for (const xrayImageId of check.onHoldIds) {
+    const reopened = await reopenSubmittedAnswer({
+      directoryHandle,
+      monthFolderName,
+      employeeUsername: requester,
+      xrayImageId,
+      reopenedBy: reviewer.reviewedBy,
+      reopenedByRole: reviewer.reviewedByRole,
+      reason: reviewer.reason,
+    });
+    if (!reopened.ok) return { ok: false, code: "dist-failed", error: reopened.error };
+  }
   return null;
 }
 
@@ -88,9 +107,11 @@ export async function approveReferral(params: {
   monthFolderName: string;
   requestId: string;
   reviewedBy: string;
+  /** Recorded on the reopen of a «لا يوجد صورة» answer this approval releases (step 3b). */
+  reviewedByRole?: string;
   reviewNotes?: string;
 }): Promise<ApprovalResult> {
-  const { directoryHandle, monthFolderName, requestId, reviewedBy, reviewNotes } = params;
+  const { directoryHandle, monthFolderName, requestId, reviewedBy, reviewedByRole = "", reviewNotes } = params;
 
   // 1. Fresh state — never trust the rendered list.
   const freshLog = await loadReferralLog(directoryHandle, monthFolderName);
@@ -143,7 +164,9 @@ export async function approveReferral(params: {
     }
 
     // 3b. Answered check (see module docblock).
-    const answered = await refuseIfAnswered(directoryHandle, monthFolderName, fresh.fromEmployee, missingIds);
+    const answered = await refuseIfAnswered(directoryHandle, monthFolderName, fresh.fromEmployee, missingIds, {
+      reviewedBy, reviewedByRole, reason: `إحالة معتمدة لحالة معلّقة — ${fresh.reason}`,
+    });
     if (answered) return answered;
 
     // 4. Append the missing batch; every event carries the request id.
@@ -261,9 +284,11 @@ export async function approveReplacement(params: {
   monthFolderName: string;
   requestId: string;
   reviewedBy: string;
+  /** Recorded on the reopen of a «لا يوجد صورة» answer this approval releases (step 3b). */
+  reviewedByRole?: string;
   reviewNotes?: string;
 }): Promise<ApprovalResult> {
-  const { directoryHandle, monthFolderName, requestId, reviewedBy, reviewNotes } = params;
+  const { directoryHandle, monthFolderName, requestId, reviewedBy, reviewedByRole = "", reviewNotes } = params;
 
   // 1. Fresh state.
   const freshLog = await loadReplacementLog(directoryHandle, monthFolderName);
@@ -331,7 +356,8 @@ export async function approveReplacement(params: {
 
     // 3a. Answered check: retiring an answered original strands its answer.
     const answered = await refuseIfAnswered(
-      directoryHandle, fresh.monthFolderName, fresh.employeeUsername, [fresh.originalXrayImageId]
+      directoryHandle, fresh.monthFolderName, fresh.employeeUsername, [fresh.originalXrayImageId],
+      { reviewedBy, reviewedByRole, reason: `استبدال معتمد لحالة معلّقة — ${fresh.reason}` }
     );
     if (answered) return answered;
 

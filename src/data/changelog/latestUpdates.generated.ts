@@ -5,73 +5,73 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v164.14",
+    "date": "2026-12-08",
+    "bucket": "fix",
+    "scope": "exports",
+    "title": "ad-hoc cases carry every Population column, exports write level names and employees' Arabic names"
+  },
+  {
+    "version": "v164.13",
+    "date": "2026-12-08",
+    "bucket": "enhancement",
+    "scope": "adhoc-import",
+    "title": "rows without L1/L2 results are accepted, and a re-import adds only cases not yet attached for the period"
+  },
+  {
+    "version": "v164.12",
+    "date": "2026-12-08",
+    "bucket": "fix",
+    "scope": "workspace",
+    "title": "a column the admin turns on in مساحة العمل now reaches every employee"
+  },
+  {
+    "version": "v164.11",
+    "date": "2026-12-08",
+    "bucket": "fix",
+    "scope": "workspace",
+    "title": "a case with saved or reopened answers no longer reads «لم تُبدأ»"
+  },
+  {
+    "version": "v164.10",
+    "date": "2026-12-08",
+    "bucket": "enhancement",
+    "scope": "referrals",
+    "title": "supervisors and admins skip the approval desk — a transfer or replacement they file is approved in the same click"
+  },
+  {
+    "version": "v164.9",
+    "date": "2026-12-08",
+    "bucket": "enhancement",
+    "scope": "referrals",
+    "title": "a supervisor or admin reopens any employee's selected or filtered cases at once"
+  },
+  {
+    "version": "v164.8",
+    "date": "2026-12-08",
+    "bucket": "fix",
+    "scope": "answers",
+    "title": "bulk reopen runs in batches, in each case's own folder, and reports every failure"
+  },
+  {
+    "version": "v164.7",
+    "date": "2026-12-08",
+    "bucket": "fix",
+    "scope": "answers",
+    "title": "re-check the share for a pending transfer/replacement request right before every answer save"
+  },
+  {
+    "version": "v164.6",
+    "date": "2026-12-08",
+    "bucket": "fix",
+    "scope": "referrals",
+    "title": "an on-hold («لا يوجد صورة») case can be transferred or replaced; approval reopens its answer first"
+  },
+  {
     "version": "v164.5",
     "date": "2026-12-06",
     "bucket": "fix",
     "scope": "answers",
     "title": "diagnose and restore completed cases whose answers show blank"
-  },
-  {
-    "version": "v164.4",
-    "date": "2026-12-06",
-    "bucket": "fix",
-    "scope": "answers",
-    "title": "recover answers stranded under a case's old exceptional id"
-  },
-  {
-    "version": "v164.3",
-    "date": "2026-12-03",
-    "bucket": "fix",
-    "scope": "exceptional cases",
-    "title": "never show an ADHOC- storage key as the X-ray id"
-  },
-  {
-    "version": "v164.2",
-    "date": "2026-12-03",
-    "bucket": "fix",
-    "scope": "population",
-    "title": "read BI/risk sheets of any size and join BI per X-ray ID"
-  },
-  {
-    "version": "v164.1",
-    "date": "2026-12-03",
-    "bucket": "fix",
-    "scope": "employee-workspace",
-    "title": "Hijri switch converts declaration dates in any Gregorian spelling"
-  },
-  {
-    "version": "v164.0",
-    "date": "2026-12-02",
-    "bucket": "feature",
-    "scope": "employee-workspace",
-    "title": "Hijri/Gregorian switch for case dates and declaration in default columns"
-  },
-  {
-    "version": "v163.2",
-    "date": "2026-12-01",
-    "bucket": "fix",
-    "scope": "answers",
-    "title": "rotate away from a segment name the share refuses to create, instead of failing every save on it"
-  },
-  {
-    "version": "v163.1",
-    "date": "2026-12-01",
-    "bucket": "fix",
-    "scope": "answers",
-    "title": "refuse an answer on a retired (replaced) case"
-  },
-  {
-    "version": "v163.0",
-    "date": "2026-12-01",
-    "bucket": "fix",
-    "scope": "integrity",
-    "title": "restore cases replaced after they were answered, so the stranded answer shows again"
-  },
-  {
-    "version": "v162.3",
-    "date": "2026-12-01",
-    "bucket": "fix",
-    "scope": "referrals",
-    "title": "refuse a transfer/replacement request on a case its owner already answered, including answers still in the outbox"
   }
 ];
