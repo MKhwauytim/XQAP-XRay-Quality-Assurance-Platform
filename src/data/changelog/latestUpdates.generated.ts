@@ -5,6 +5,13 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v166.0",
+    "date": "2026-12-09",
+    "bucket": "feature",
+    "scope": "priority-lock",
+    "title": "«أولوية قصوى» holds an employee to one exceptional file's cases until each has a result; admin sets it from the import and returns the account to «نشط»"
+  },
+  {
     "version": "v165.1",
     "date": "2026-12-09",
     "bucket": "fix",
@@ -66,12 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "fix",
     "scope": "answers",
     "title": "bulk reopen runs in batches, in each case's own folder, and reports every failure"
-  },
-  {
-    "version": "v164.7",
-    "date": "2026-12-08",
-    "bucket": "fix",
-    "scope": "answers",
-    "title": "re-check the share for a pending transfer/replacement request right before every answer save"
   }
 ];
