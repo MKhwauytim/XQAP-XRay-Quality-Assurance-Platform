@@ -9,6 +9,10 @@
  *                              an unknown value falls back to admin)
  *   ?sim=1&user=<username>     attribute the session to this username instead
  *                              of the role's default account, keeping `role`
+ *   ?sim=1&store=opfs          keep the workspace in the browser's origin-private
+ *                              file system instead of memory: seeded once, then
+ *                              shared by every reload and role, so one scenario
+ *                              can be driven as the admin and then as an employee
  *
  * `sim=1` and `sim=true` both enable it. Any other value — including the
  * parameter being absent — leaves the app exactly as it is: picker, login form,
@@ -110,7 +114,25 @@ export function readSimModeConfig(): SimModeConfig | null {
  */
 export function mountSimulatedWorkspace(): Promise<DirectoryHandleLike> {
   showSimulationBanner();
+  if (readSearchParams()?.get("store") === "opfs") return mountPersistentSimulatedWorkspace();
   return createSimulatedWorkspace();
+}
+
+const PERSISTENT_SEED_MARKER = "sim.seeded";
+
+/** The OPFS-backed workspace: seeded on first use, reused as-is afterwards. */
+async function mountPersistentSimulatedWorkspace(): Promise<DirectoryHandleLike> {
+  const root = await navigator.storage.getDirectory();
+  const dir = await root.getDirectoryHandle(SIM_WORKSPACE_NAME, { create: true });
+  const handle = dir as unknown as DirectoryHandleLike;
+  try {
+    await dir.getFileHandle(PERSISTENT_SEED_MARKER);
+    return handle;
+  } catch {
+    await createSimulatedWorkspace(handle);
+    await dir.getFileHandle(PERSISTENT_SEED_MARKER, { create: true });
+    return handle;
+  }
 }
 
 const BANNER_ATTRIBUTE = "data-sim-banner";
