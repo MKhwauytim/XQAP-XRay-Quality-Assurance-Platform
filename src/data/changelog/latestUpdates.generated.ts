@@ -5,6 +5,13 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v165.1",
+    "date": "2026-12-09",
+    "bucket": "fix",
+    "scope": "adhoc-import",
+    "title": "dash placeholders count as empty so re-uploads fill them; the save result and fill plan show beside the save button"
+  },
+  {
     "version": "v165.0",
     "date": "2026-12-09",
     "bucket": "feature",
@@ -66,12 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "fix",
     "scope": "answers",
     "title": "re-check the share for a pending transfer/replacement request right before every answer save"
-  },
-  {
-    "version": "v164.6",
-    "date": "2026-12-08",
-    "bucket": "fix",
-    "scope": "referrals",
-    "title": "an on-hold («لا يوجد صورة») case can be transferred or replaced; approval reopens its answer first"
   }
 ];

@@ -1762,6 +1762,8 @@ export const DEFAULT_LABELS = {
   adhoc_review_save_failed:         "تعذّر حفظ الاستيراد: {error}",
   adhoc_prior_filled:               "أُكملت {fields} من الحقول الفارغة في {cases} حالة سبق إرفاقها.",
   adhoc_prior_fill_closed:          "{count} من الاستيرادات السابقة مغلقة، فلم تُكمَل حالاتها.",
+  adhoc_prior_fill_plan:            "{matched} حالة سبق إرفاقها لنفس الشهر — عند الحفظ تُكمَل {fields} من الحقول الفارغة في {cases} منها.",
+  adhoc_prior_fill_nothing:         "{matched} حالة سبق إرفاقها لنفس الشهر، ولا يحمل الملف قيماً لحقولها الفارغة — تحقق من ربط الأعمدة في الخطوة 2.",
   adhoc_prior_fill_failed:          "حُفظ الاستيراد، لكن تعذّر إكمال الحقول الفارغة للحالات السابقة: {error}",
   adhoc_review_unsaved_badge:       "غير محفوظ بعد",
 

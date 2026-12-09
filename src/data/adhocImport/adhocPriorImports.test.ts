@@ -100,6 +100,12 @@ describe("planPriorFills", () => {
     ]);
   });
 
+  it("fills a field the earlier copy holds as a dash placeholder, never with a dash", () => {
+    const incoming = { ...row("XR-1"), mapped: { xrayImageId: "XR-1", portName: "جدة", declarationNumber: "—" } };
+    const cases = new Map([prior("XR-1", { xrayImageId: "XR-1", portName: "———", declarationNumber: "" })]);
+    expect(planPriorFills([incoming], { monthBinding: MAY }, cases)[0].fields).toEqual({ portName: "جدة" });
+  });
+
   it("plans nothing for a new case or one with nothing to fill", () => {
     const cases = new Map([prior("XR-1")]);
     expect(planPriorFills([row("XR-1"), row("XR-2")], { monthBinding: MAY }, cases)).toEqual([]);

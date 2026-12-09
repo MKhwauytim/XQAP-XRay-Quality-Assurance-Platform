@@ -367,6 +367,25 @@ export const EXCEL_FILLABLE_FIELDS = [
 ] as const;
 export type ExcelFillableField = (typeof EXCEL_FILLABLE_FIELDS)[number];
 
+/**
+ * A "no value" placeholder: only whitespace and dash-like marks, in any number —
+ * hyphen, the Unicode dashes (‐ ‑ ‒ – — ―), minus (−), Arabic tatweel (ـ) and
+ * underscore. Owner, 2026-12-09: cells the app shows with a long dash were
+ * counted as filled, so a re-upload never filled them.
+ */
+const DASH_PLACEHOLDER = /^[\s\-\u2010-\u2015\u2212\u0640_]+$/u;
+
+/**
+ * Whether a cell or stored field value counts as empty: missing, blank, or only
+ * a dash placeholder. A dash cell in a file projects to "no value", and a field
+ * stored with one is filled on a re-upload like a blank.
+ */
+export function isEmptyCellValue(value: unknown): boolean {
+  if (value == null) return true;
+  if (typeof value !== "string") return false;
+  return value.trim() === "" || DASH_PLACEHOLDER.test(value);
+}
+
 export function getAdhocField(
   catalog: AdhocField[],
   key: string

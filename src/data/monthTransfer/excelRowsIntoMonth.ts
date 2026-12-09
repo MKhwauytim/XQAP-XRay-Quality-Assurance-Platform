@@ -18,7 +18,7 @@
  * field, v159.4). A recorded value is never overwritten here.
  */
 import { projectToDistributionRow } from "../adhocImport/adhocDistributionBridge";
-import { EXCEL_FILLABLE_FIELDS, EXCEL_INTO_MONTH_FIELD_CATALOG } from "../adhocImport/adhocFieldCatalog";
+import { EXCEL_FILLABLE_FIELDS, EXCEL_INTO_MONTH_FIELD_CATALOG, isEmptyCellValue } from "../adhocImport/adhocFieldCatalog";
 import { originalXrayImageIdAnyImport, type AdhocRow } from "../adhocImport/adhocImportModel";
 import { listDirectoryEntries } from "../storage/directoryScan";
 import { isNotFoundError } from "../storage/transientFileErrors";
@@ -125,15 +125,13 @@ async function loadTargetRows(
   return byId;
 }
 
-const isBlank = (value: unknown) => value == null || (typeof value === "string" && value.trim() === "");
-
 function blankFieldFills(id: string, existing: Record<string, unknown> | undefined, row: AdhocRow): FieldChange[] {
   if (!existing) return [];
   const out: FieldChange[] = [];
   for (const field of EXCEL_FILLABLE_FIELDS) {
     const incoming = row.mapped[field];
-    if (isBlank(existing[field]) && typeof incoming === "string" && !isBlank(incoming)) {
-      out.push({ xrayImageId: id, field, oldValue: "", newValue: incoming });
+    if (isEmptyCellValue(existing[field]) && typeof incoming === "string" && !isEmptyCellValue(incoming)) {
+      out.push({ xrayImageId: id, field, oldValue: typeof existing[field] === "string" ? (existing[field] as string) : "", newValue: incoming });
     }
   }
   return out;
@@ -158,8 +156,8 @@ export function buildIncompleteCasesSheet(rows: readonly PreparedPopulationRow[]
   const body: string[][] = [];
   for (const row of rows) {
     const record = row as unknown as Record<string, unknown>;
-    if (!INCOMPLETE_FIELDS.some((key) => isBlank(record[key]))) continue;
-    body.push(fields.map((field) => (isBlank(record[field.key]) ? "" : String(record[field.key]))));
+    if (!INCOMPLETE_FIELDS.some((key) => isEmptyCellValue(record[key]))) continue;
+    body.push(fields.map((field) => (isEmptyCellValue(record[field.key]) ? "" : String(record[field.key]))));
   }
   return [header, ...body];
 }

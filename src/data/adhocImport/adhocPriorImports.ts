@@ -13,7 +13,7 @@
  */
 import { loadAdhocImportIndex, loadAdhocRecord, saveAdhocRecord } from "./adhocImportStorage";
 import { resolveRowMonth } from "./adhocMonthBinding";
-import { EXCEL_FILLABLE_FIELDS } from "./adhocFieldCatalog";
+import { EXCEL_FILLABLE_FIELDS, isEmptyCellValue } from "./adhocFieldCatalog";
 import { rewriteAdhocSampleAfterFieldFill } from "./adhocDistributionBridge";
 import type { AdhocMappedRow, AdhocRecord, AdhocRow } from "./adhocImportModel";
 import type { DirectoryHandleLike } from "../storage/fileSystemAccess";
@@ -47,8 +47,6 @@ function periodKey(binding: AdhocRecord["monthBinding"], row: AdhocRow): string 
   return month && id ? `${month}::${id}` : null;
 }
 
-const isBlank = (value: string | null | undefined) => value == null || value.trim() === "";
-
 /** Every case already attached by another import, keyed by period and original id. */
 export async function loadPreviouslyAttachedCases(
   directoryHandle: DirectoryHandleLike,
@@ -79,7 +77,7 @@ function blankFields(prior: AdhocMappedRow, incoming: AdhocMappedRow): Record<st
   const fields: Record<string, string> = {};
   for (const field of EXCEL_FILLABLE_FIELDS) {
     const value = incoming[field];
-    if (isBlank(prior[field]) && typeof value === "string" && !isBlank(value)) fields[field] = value;
+    if (isEmptyCellValue(prior[field]) && typeof value === "string" && !isEmptyCellValue(value)) fields[field] = value;
   }
   return fields;
 }

@@ -129,6 +129,8 @@ type EditorState = {
    * which this file fills. Planned at step 2 → 3, written on save.
    */
   priorFills: PriorFill[];
+  /** Rows of this file whose case an earlier import already attached for the period. */
+  priorMatched: number;
 };
 
 function newRecord(operator: string): AdhocRecord {
@@ -579,6 +581,7 @@ function ReviewTable({
       { id: "xrayImageId", label: L.col_xray_image_id, widthFr: 14, filterKind: "text", accessor: (r) => r.mapped.xrayImageId ?? null },
       { id: "portName", label: L.col_port_name, widthFr: 10, accessor: (r) => r.mapped.portName ?? null },
       { id: "declarationNumber", label: L.col_declaration_number, widthFr: 12, accessor: (r) => r.mapped.declarationNumber ?? null },
+      { id: "manifestNumber", label: L.col_manifest_number, widthFr: 10, accessor: (r) => r.mapped.manifestNumber ?? null },
       { id: "xrayLevelOneResult", label: L.col_xray_l1_result, widthFr: 8, accessor: (r) => r.mapped.xrayLevelOneResult ?? null },
       { id: "xrayLevelTwoResult", label: L.col_xray_l2_result, widthFr: 8, accessor: (r) => r.mapped.xrayLevelTwoResult ?? null },
       {
@@ -752,6 +755,8 @@ export default function AdhocImportTab() {
   const [importingHistorical, setImportingHistorical] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  /** The last save's outcome, repeated beside the save button: the page-top notice is off-screen below a long table. */
+  const [saveResult, setSaveResult] = useState<{ importId: string; text: string } | null>(null);
   const [notes, setNotes] = useState<string[]>([]);
   const [selectedRowKeys, setSelectedRowKeys] = useState<Set<string>>(new Set());
   const [showCloseConfirm, setShowCloseConfirm] = useState(false);
@@ -856,6 +861,7 @@ export default function AdhocImportTab() {
       persisted: false,
       templateSchema: null,
       priorFills: [],
+      priorMatched: 0,
     });
   }, [canIngest, operator, L]);
 
@@ -885,6 +891,7 @@ export default function AdhocImportTab() {
         persisted: true,
         templateSchema: schema,
         priorFills: [],
+        priorMatched: 0,
       });
     },
     [directoryHandle]
@@ -1153,7 +1160,9 @@ export default function AdhocImportTab() {
       const prior = attachedCases ?? new Map<string, PriorCase>();
       const rows = markPreviouslyAttached(projected, previous.record, prior);
       const priorFills = planPriorFills(projected, previous.record, prior);
-      return { ...previous, step: 3, record: { ...previous.record, rows }, priorFills };
+      const validCount = (list: AdhocRow[]) => list.filter((row) => row.validation.valid).length;
+      const priorMatched = validCount(projected) - validCount(rows);
+      return { ...previous, step: 3, record: { ...previous.record, rows }, priorFills, priorMatched };
     });
     setSelectedRowKeys(new Set());
   }, [attachedCases]);
@@ -1246,6 +1255,7 @@ export default function AdhocImportTab() {
     }
     setError(null);
     setNotice(null);
+    setSaveResult(null);
     setSaving(true);
     const isFirstSave = !editor.persisted;
     try {
@@ -1262,21 +1272,21 @@ export default function AdhocImportTab() {
       }
       const filledNotice = await writePriorFills(editor.priorFills, saved.importId);
       setEditor((previous) =>
-        previous === null ? previous : { ...previous, record: saved, persisted: true, priorFills: [] }
+        previous === null ? previous : { ...previous, record: saved, persisted: true, priorFills: [], priorMatched: 0 }
       );
-      setNotice(
-        [fillTemplate(L.adhoc_review_saved, { count: String(saved.rows.length) }), filledNotice]
-          .filter(Boolean)
-          .join(" ")
-      );
+      const savedMessage = [fillTemplate(L.adhoc_review_saved, { count: String(saved.rows.length) }), filledNotice]
+        .filter(Boolean)
+        .join(" ");
+      setNotice(savedMessage);
+      setSaveResult({ importId: saved.importId, text: savedMessage });
       await refreshIndex();
     } catch (err) {
       logError("AdhocImport.save", err);
-      setError(
-        fillTemplate(L.adhoc_review_save_failed, {
-          error: err instanceof Error ? err.message : String(err),
-        })
-      );
+      const failed = fillTemplate(L.adhoc_review_save_failed, {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      setError(failed);
+      setSaveResult({ importId: editor.record.importId, text: failed });
     } finally {
       setSaving(false);
     }
@@ -1692,6 +1702,18 @@ export default function AdhocImportTab() {
                     {saving ? L.adhoc_review_saving : L.adhoc_review_save_button}
                   </button>
                 )}
+                {editor.priorMatched > 0 && (
+                  <span className="adhoc-import-scope-note" role="status">
+                    {editor.priorFills.length > 0
+                      ? fillTemplate(L.adhoc_prior_fill_plan, {
+                          matched: String(editor.priorMatched),
+                          cases: String(editor.priorFills.length),
+                          fields: String(editor.priorFills.reduce((sum, fill) => sum + Object.keys(fill.fields).length, 0)),
+                        })
+                      : fillTemplate(L.adhoc_prior_fill_nothing, { matched: String(editor.priorMatched) })}
+                  </span>
+                )}
+                {saveResult?.importId === editor.record.importId && <span role="status">{saveResult.text}</span>}
                 {/* Row selection is a DISTRIBUTION control: a historical file's
                     rows are not being handed out, so it says nothing there. */}
                 {canAssign && !isHistorical && (

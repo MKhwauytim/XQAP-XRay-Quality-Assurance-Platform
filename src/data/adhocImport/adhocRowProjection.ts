@@ -18,6 +18,7 @@
  * the values that would have been accepted.
  */
 
+import { isEmptyCellValue } from "./adhocFieldCatalog";
 import { foldedEquals } from "./adhocTextFolding";
 import { normalizeDate } from "../../components/Sidebar/Tabs/Population/processing/populationProcessor";
 import { getStageKey } from "../population/stageHelpers";
@@ -80,13 +81,12 @@ function stringifyCell(cell: unknown): string | null {
     return Number.isFinite(cell) ? String(cell) : null;
   }
   const text = typeof cell === "string" ? cell : String(cell);
-  const trimmed = text.trim();
-  return trimmed === "" ? null : trimmed;
+  return isEmptyCellValue(text) ? null : text.trim();
 }
 
 /**
  * Where one field's value comes from, resolved against a single source row.
- * A blank or whitespace-only cell is null, exactly as an unmapped field is:
+ * A blank, whitespace-only or dash-only cell is null, exactly as an unmapped field is:
  * downstream, "the operator left it empty" and "nobody mapped it" both mean
  * there is no value, and only `validation` decides whether that matters.
  */
