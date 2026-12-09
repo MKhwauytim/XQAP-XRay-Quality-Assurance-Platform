@@ -55,6 +55,7 @@ export const ACTION_TYPE_LABEL_KEYS: Record<WorkspaceActionType, LabelKey> = {
   "pending-correction-applied": "um_action_type_pending_correction_applied",
   "pending-bulk-reopened": "um_action_type_pending_bulk_reopened",
   "adhoc-import-created": "um_action_type_adhoc_import_created",
+  "adhoc-import-filled": "um_action_type_adhoc_import_filled",
   "adhoc-rows-assigned": "um_action_type_adhoc_rows_assigned",
   "adhoc-historical-imported": "um_action_type_adhoc_historical_imported",
   "adhoc-import-closed": "um_action_type_adhoc_import_closed",
@@ -145,6 +146,7 @@ export const ACTION_TYPE_GROUPS: readonly ActionTypeGroup[] = [
     titleKey: "um_actions_group_adhoc",
     types: [
       "adhoc-import-created",
+      "adhoc-import-filled",
       "adhoc-rows-assigned",
       "adhoc-historical-imported",
       "adhoc-import-closed",

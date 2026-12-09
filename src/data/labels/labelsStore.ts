@@ -194,6 +194,7 @@ export const DEFAULT_LABELS = {
   col_xray_l2_result:            "نتيجة L2",
   col_certscan_status:           "CertScan",
   col_declaration_number:        "رقم البيان",
+  col_manifest_number:           "المنافيست",
   col_declaration_date:          "تاريخ البيان",
   hijri_toggle_gregorian:        "ميلادي",
   hijri_toggle_hijri:            "هجري",
@@ -1302,6 +1303,7 @@ export const DEFAULT_LABELS = {
   um_action_type_pending_correction_applied: "تصحيح بيانات حالة معلقة",
   um_action_type_pending_bulk_reopened:      "إعادة فتح جماعي للحالات المعلقة",
   um_action_type_adhoc_import_created:       "إنشاء استيراد استثنائي",
+  um_action_type_adhoc_import_filled:        "إكمال حقول فارغة لحالات استثنائية سابقة",
   um_action_type_adhoc_rows_assigned:        "إسناد صفوف استيراد استثنائي",
   um_action_type_adhoc_historical_imported:  "استيراد دراسات سابقة",
   um_action_type_adhoc_import_closed:        "إقفال استيراد استثنائي",
@@ -1758,6 +1760,9 @@ export const DEFAULT_LABELS = {
   adhoc_review_saving:              "جارٍ الحفظ...",
   adhoc_review_saved:               "تم حفظ الاستيراد ({count} صف).",
   adhoc_review_save_failed:         "تعذّر حفظ الاستيراد: {error}",
+  adhoc_prior_filled:               "أُكملت {fields} من الحقول الفارغة في {cases} حالة سبق إرفاقها.",
+  adhoc_prior_fill_closed:          "{count} من الاستيرادات السابقة مغلقة، فلم تُكمَل حالاتها.",
+  adhoc_prior_fill_failed:          "حُفظ الاستيراد، لكن تعذّر إكمال الحقول الفارغة للحالات السابقة: {error}",
   adhoc_review_unsaved_badge:       "غير محفوظ بعد",
 
   // Assignment panel — the four distribution modes.

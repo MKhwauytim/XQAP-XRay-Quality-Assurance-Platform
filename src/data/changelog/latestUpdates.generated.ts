@@ -5,6 +5,13 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v165.0",
+    "date": "2026-12-09",
+    "bucket": "feature",
+    "scope": "adhoc-import",
+    "title": "re-importing to the same month fills blank fields of already-attached cases; employee queue gains an «المنافيست» column"
+  },
+  {
     "version": "v164.14",
     "date": "2026-12-08",
     "bucket": "fix",
@@ -66,12 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "fix",
     "scope": "referrals",
     "title": "an on-hold («لا يوجد صورة») case can be transferred or replaced; approval reopens its answer first"
-  },
-  {
-    "version": "v164.5",
-    "date": "2026-12-06",
-    "bucket": "fix",
-    "scope": "answers",
-    "title": "diagnose and restore completed cases whose answers show blank"
   }
 ];

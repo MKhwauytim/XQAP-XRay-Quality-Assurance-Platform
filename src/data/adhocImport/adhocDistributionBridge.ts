@@ -32,6 +32,7 @@ import type { DistributionEvent } from "../distribution/distributionTypes";
 import { buildAssignEvent } from "../distribution/distributionLog";
 import {
   appendDistributionEvents,
+  invalidateDistributionCacheForFieldEdit,
   loadOrDeriveDistributionCurrent,
   refreshDistributionCacheAfterWrite,
 } from "../distribution/distributionStorage";
@@ -376,6 +377,22 @@ export async function ensureAdhocSampleMaster(
     throw new Error(result.error);
   }
   return rows;
+}
+
+/**
+ * After field values of an import's rows changed in place (a re-import filling
+ * blanks): rewrite its sample rows, then rebuild its distribution cache. The
+ * cache is dropped first because its validity check fingerprints ids, not
+ * values, and would keep serving the old row copies to every employee.
+ */
+export async function rewriteAdhocSampleAfterFieldFill(
+  directoryHandle: DirectoryHandleLike,
+  record: AdhocRecord
+): Promise<void> {
+  const rows = await ensureAdhocSampleMaster(directoryHandle, record);
+  const monthFolderName = adhocMonthFolder(record.importId);
+  await invalidateDistributionCacheForFieldEdit(directoryHandle, monthFolderName);
+  await refreshDistributionCacheAfterWrite(directoryHandle, monthFolderName, rows);
 }
 
 export type AssignAdhocPlanResult =

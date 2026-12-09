@@ -157,6 +157,7 @@ export type WorkspaceActionType =
   | "pending-bulk-reopened"
   // ── ad-hoc / exceptional-case imports ──────────────────────────────────────
   | "adhoc-import-created"
+  | "adhoc-import-filled"
   | "adhoc-rows-assigned"
   | "adhoc-historical-imported"
   | "adhoc-import-closed"
@@ -227,6 +228,7 @@ export const ALL_ACTION_TYPES: readonly WorkspaceActionType[] = [
   "pending-correction-applied",
   "pending-bulk-reopened",
   "adhoc-import-created",
+  "adhoc-import-filled",
   "adhoc-rows-assigned",
   "adhoc-historical-imported",
   "adhoc-import-closed",

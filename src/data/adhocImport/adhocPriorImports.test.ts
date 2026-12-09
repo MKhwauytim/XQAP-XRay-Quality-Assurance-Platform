@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { createMemoryDirectory } from "../storage/memoryDirectory";
 import { createWorkspaceStructure } from "../storage/fileSystemAccess";
-import { saveAdhocRecord } from "./adhocImportStorage";
+import { loadAdhocRecord, saveAdhocRecord } from "./adhocImportStorage";
+import { ensureAdhocSampleMaster, loadAdhocSampleRows } from "./adhocDistributionBridge";
 import { ADHOC_FIELD_CATALOG } from "./adhocFieldCatalog";
 import { projectTable } from "./adhocRowProjection";
 import type { AdhocRecord, AdhocRow } from "./adhocImportModel";
-import { loadPreviouslyAttachedKeys, markPreviouslyAttached } from "./adhocPriorImports";
+import {
+  applyPriorFills,
+  loadPreviouslyAttachedCases,
+  markPreviouslyAttached,
+  planPriorFills,
+  type PriorCase,
+} from "./adhocPriorImports";
 
 const MAY = { kind: "month", monthFolderName: "5-may-2026" } as const;
 
@@ -48,39 +55,111 @@ describe("ad-hoc import accepts rows without L1/L2 results", () => {
   });
 });
 
+function prior(id: string, mapped: AdhocRow["mapped"] = { xrayImageId: id }): [string, PriorCase] {
+  return [`5-may-2026::${id}`, { importId: "adh-yesterday", rowKey: `s1:${id}`, mapped }];
+}
+
 describe("markPreviouslyAttached", () => {
   it("marks only cases already attached for the same period", () => {
-    const keys = new Set(["5-may-2026::XR-1"]);
-    const out = markPreviouslyAttached([row("XR-1"), row("XR-2")], { monthBinding: MAY }, keys);
+    const cases = new Map([prior("XR-1")]);
+    const out = markPreviouslyAttached([row("XR-1"), row("XR-2")], { monthBinding: MAY }, cases);
     expect(out[0].validation.valid).toBe(false);
     expect(out[1].validation).toEqual({ valid: true });
   });
 
   it("the same id attached for a different month is not a duplicate", () => {
-    const keys = new Set(["4-april-2026::XR-1"]);
-    const out = markPreviouslyAttached([row("XR-1")], { monthBinding: MAY }, keys);
+    const cases = new Map([["4-april-2026::XR-1", prior("XR-1")[1]]]);
+    const out = markPreviouslyAttached([row("XR-1")], { monthBinding: MAY }, cases);
     expect(out[0].validation).toEqual({ valid: true });
   });
 
   it("an import with no month never matches", () => {
-    const out = markPreviouslyAttached([row("XR-1")], { monthBinding: { kind: "isolated" } }, new Set(["::XR-1"]));
+    const cases = new Map([["::XR-1", prior("XR-1")[1]]]);
+    const out = markPreviouslyAttached([row("XR-1")], { monthBinding: { kind: "isolated" } }, cases);
     expect(out[0].validation).toEqual({ valid: true });
   });
 
   it("keeps an already-invalid row's own reason", () => {
-    const out = markPreviouslyAttached([row("XR-1", false)], { monthBinding: MAY }, new Set(["5-may-2026::XR-1"]));
+    const out = markPreviouslyAttached([row("XR-1", false)], { monthBinding: MAY }, new Map([prior("XR-1")]));
     expect(out[0].validation).toEqual({ valid: false, reason: "x" });
+  });
+
+  it("says how many blank fields the save will fill", () => {
+    const incoming = { ...row("XR-1"), mapped: { xrayImageId: "XR-1", xrayLevelOneResult: "سليمة", manifestNumber: "M-7" } };
+    const out = markPreviouslyAttached([incoming], { monthBinding: MAY }, new Map([prior("XR-1")]));
+    expect(out[0].validation).toMatchObject({ valid: false, reason: expect.stringContaining("ستُكمَل 2") });
   });
 });
 
-describe("loadPreviouslyAttachedKeys", () => {
+describe("planPriorFills", () => {
+  it("fills only fields the earlier copy left blank, never a recorded value", () => {
+    const incoming = { ...row("XR-1"), mapped: { xrayImageId: "XR-1", xrayLevelOneResult: "اشتباه", portName: "جدة" } };
+    const cases = new Map([prior("XR-1", { xrayImageId: "XR-1", xrayLevelOneResult: "سليمة", portName: "" })]);
+    expect(planPriorFills([incoming], { monthBinding: MAY }, cases)).toEqual([
+      { importId: "adh-yesterday", rowKey: "s1:XR-1", xrayImageId: "XR-1", fields: { portName: "جدة" } },
+    ]);
+  });
+
+  it("plans nothing for a new case or one with nothing to fill", () => {
+    const cases = new Map([prior("XR-1")]);
+    expect(planPriorFills([row("XR-1"), row("XR-2")], { monthBinding: MAY }, cases)).toEqual([]);
+  });
+});
+
+describe("loadPreviouslyAttachedCases", () => {
   it("collects valid rows of other imports and skips the import being edited", async () => {
     const root = createMemoryDirectory();
     await createWorkspaceStructure(root, "admin");
     await saveAdhocRecord(root, record("adh-yesterday", [row("XR-1"), row("XR-2", false)]));
     await saveAdhocRecord(root, record("adh-today", [row("XR-3")]));
 
-    const keys = await loadPreviouslyAttachedKeys(root, "adh-today");
-    expect([...keys]).toEqual(["5-may-2026::XR-1"]);
+    const cases = await loadPreviouslyAttachedCases(root, "adh-today");
+    expect([...cases.keys()]).toEqual(["5-may-2026::XR-1"]);
+    expect(cases.get("5-may-2026::XR-1")).toMatchObject({ importId: "adh-yesterday", rowKey: "s1:XR-1" });
+  });
+});
+
+describe("applyPriorFills", () => {
+  it("fills the earlier import's record and the sample rows employees read", async () => {
+    const root = createMemoryDirectory();
+    await createWorkspaceStructure(root, "admin");
+    const yesterday = await saveAdhocRecord(root, record("adh-yesterday", [row("XR-1")]));
+    await ensureAdhocSampleMaster(root, yesterday);
+
+    const result = await applyPriorFills(root, [
+      { importId: "adh-yesterday", rowKey: "s1:XR-1", xrayImageId: "XR-1", fields: { xrayLevelOneResult: "سليمة", manifestNumber: "M-7" } },
+    ]);
+
+    expect(result).toEqual({ filledCases: 1, filledFields: 2, skippedClosedImports: [] });
+    const stored = await loadAdhocRecord(root, "adh-yesterday");
+    expect(stored?.rows[0].mapped).toMatchObject({ xrayLevelOneResult: "سليمة", manifestNumber: "M-7" });
+    const sample = await loadAdhocSampleRows(root, "adh-yesterday");
+    expect(sample?.[0]).toMatchObject({ xrayLevelOneResult: "سليمة", manifestNumber: "M-7" });
+  });
+
+  it("re-reads the record: a value recorded since the plan is kept", async () => {
+    const root = createMemoryDirectory();
+    await createWorkspaceStructure(root, "admin");
+    const filled = { ...row("XR-1"), mapped: { xrayImageId: "XR-1", portName: "الرياض" } };
+    await saveAdhocRecord(root, record("adh-yesterday", [filled]));
+
+    const result = await applyPriorFills(root, [
+      { importId: "adh-yesterday", rowKey: "s1:XR-1", xrayImageId: "XR-1", fields: { portName: "جدة" } },
+    ]);
+
+    expect(result.filledCases).toBe(0);
+    expect((await loadAdhocRecord(root, "adh-yesterday"))?.rows[0].mapped.portName).toBe("الرياض");
+  });
+
+  it("leaves a closed import untouched and reports it", async () => {
+    const root = createMemoryDirectory();
+    await createWorkspaceStructure(root, "admin");
+    await saveAdhocRecord(root, { ...record("adh-yesterday", [row("XR-1")]), status: "closed" });
+
+    const result = await applyPriorFills(root, [
+      { importId: "adh-yesterday", rowKey: "s1:XR-1", xrayImageId: "XR-1", fields: { portName: "جدة" } },
+    ]);
+
+    expect(result).toEqual({ filledCases: 0, filledFields: 0, skippedClosedImports: ["adh-yesterday"] });
   });
 });
