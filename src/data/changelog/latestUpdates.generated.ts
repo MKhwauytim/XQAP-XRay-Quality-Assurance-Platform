@@ -5,6 +5,13 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v166.2",
+    "date": "2026-12-09",
+    "bucket": "fix",
+    "scope": "priority-lock",
+    "title": "a failed share read no longer releases a held employee; replacement requests count as done; the admin's view changes only after the roster is saved; the priority panel never saves a stale case list"
+  },
+  {
     "version": "v166.1",
     "date": "2026-12-09",
     "bucket": "enhancement",
@@ -66,12 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "enhancement",
     "scope": "referrals",
     "title": "supervisors and admins skip the approval desk — a transfer or replacement they file is approved in the same click"
-  },
-  {
-    "version": "v164.9",
-    "date": "2026-12-08",
-    "bucket": "enhancement",
-    "scope": "referrals",
-    "title": "a supervisor or admin reopens any employee's selected or filtered cases at once"
   }
 ];
