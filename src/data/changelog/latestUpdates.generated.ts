@@ -5,6 +5,13 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v166.1",
+    "date": "2026-12-09",
+    "bucket": "enhancement",
+    "scope": "build",
+    "title": "remove the bundle-size limit — check:bundle-size and the PR report now only show the size"
+  },
+  {
     "version": "v166.0",
     "date": "2026-12-09",
     "bucket": "feature",
@@ -66,12 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "enhancement",
     "scope": "referrals",
     "title": "a supervisor or admin reopens any employee's selected or filtered cases at once"
-  },
-  {
-    "version": "v164.8",
-    "date": "2026-12-08",
-    "bucket": "fix",
-    "scope": "answers",
-    "title": "bulk reopen runs in batches, in each case's own folder, and reports every failure"
   }
 ];
