@@ -33,7 +33,6 @@ const base = load(arg("base"));
 const kb = (bytes) => `${(bytes / 1024).toFixed(1)} kB`;
 const signed = (value, format) => `${value > 0 ? "+" : value < 0 ? "−" : "±"}${format(Math.abs(value))}`;
 const shortSha = (sha) => (sha || "").slice(0, 7) || "unknown";
-const percent = (part, whole) => (whole ? `${((part / whole) * 100).toFixed(1)}%` : "—");
 
 const sections = [];
 
@@ -45,39 +44,28 @@ sections.push(
   `\`${shortSha(arg("pr-sha", pr?.sha))}\` vs \`${baseRef}\` at \`${shortSha(arg("base-sha", base?.sha))}\``,
 );
 
-// --- bundle budget --------------------------------------------------------
-// The single most useful number in this repo: the raw ceiling has been raised
-// three times, so "how much room is left" is what reviewers actually need.
-const bundleRow = (label, key, maxKey) => {
+// --- bundle size ----------------------------------------------------------
+// No size limit (owner, 2026-12-09): the figures and their change against the
+// base, so growth stays visible without being a gate.
+const bundleRow = (key) => {
   const current = pr?.bundle?.ok ? pr.bundle[key] : null;
   const previous = base?.bundle?.ok ? base.bundle[key] : null;
-  const budget = pr?.bundle?.ok ? pr.bundle[maxKey] : null;
   const delta = current !== null && previous !== null ? current - previous : null;
-  const headroom = current !== null && budget ? budget - current : null;
   return [
-    label,
     current === null ? "unavailable" : kb(current),
     previous === null ? "—" : kb(previous),
     delta === null ? "—" : signed(delta, kb),
-    budget ? kb(budget) : "—",
-    headroom === null ? "—" : `${kb(headroom)} (${percent(headroom, budget)})`,
   ];
 };
 
-sections.push("", "#### Bundle budget — `npm run check:bundle-size`", "");
+sections.push("", "#### Bundle size — no limit", "");
 if (pr?.bundle?.ok || base?.bundle?.ok) {
   sections.push(
-    "| | this PR | " + baseRef + " | Δ | budget | headroom left |",
-    "| --- | ---: | ---: | ---: | ---: | ---: |",
-    `| raw | ${bundleRow("", "rawBytes", "maxRawBytes").slice(1).join(" | ")} |`,
-    `| gzip | ${bundleRow("", "gzipBytes", "maxGzipBytes").slice(1).join(" | ")} |`,
+    "| | this PR | " + baseRef + " | Δ |",
+    "| --- | ---: | ---: | ---: |",
+    `| raw | ${bundleRow("rawBytes").join(" | ")} |`,
+    `| gzip | ${bundleRow("gzipBytes").join(" | ")} |`,
   );
-  if (pr?.bundle?.ok && pr.bundle.maxRawBytes && pr.bundle.rawBytes > pr.bundle.maxRawBytes) {
-    sections.push("", "Raw size is over the budget — `check:bundle-size` fails in CI.");
-  }
-  if (pr?.bundle?.ok && pr.bundle.maxGzipBytes && pr.bundle.gzipBytes > pr.bundle.maxGzipBytes) {
-    sections.push("", "Gzip size is over the budget — `check:bundle-size` fails in CI.");
-  }
 } else {
   sections.push("Unavailable — the build did not produce `dist/index.html` on either side.");
 }

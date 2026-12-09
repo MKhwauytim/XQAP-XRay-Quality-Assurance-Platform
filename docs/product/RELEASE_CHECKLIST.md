@@ -53,7 +53,7 @@ Run through this before cutting a release (tagging a commit as the version users
 - [ ] `npm run typecheck` — clean.
 - [ ] `npm run test:run` — all green.
 - [ ] `npm run build` — succeeds, `dist/index.html` produced.
-- [ ] `npm run check:bundle-size` — raw and gzip bundle budgets pass.
+- [ ] `npm run check:bundle-size` — record the raw and gzip size (no limit; the script never fails).
 - [ ] `npm audit --omit=dev` — no unresolved **production** advisory. (Dev-only advisories in
       build/lint/test tooling are out of scope: nothing in `devDependencies` is bundled into
       `dist/index.html`. Record any dev-only findings in the release notes rather than blocking
