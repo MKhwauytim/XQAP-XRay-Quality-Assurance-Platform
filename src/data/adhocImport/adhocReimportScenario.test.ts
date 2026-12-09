@@ -70,11 +70,11 @@ describe("re-importing exceptional cases to the same month", () => {
 
     // Day 1: results and several columns still empty or dashed.
     const day1 = await reviewFile(root, "adh-day1", table(
-      ["معرف الأشعة", "اسم المنفذ", "نتيجة المستوى الأول", "نتيجة المستوى الثاني", "رقم البيان"],
+      ["معرف الأشعة", "اسم المنفذ", "نتيجة المستوى الأول", "نتيجة المستوى الثاني", "رقم البيان", "رقم اللوحة"],
       [
-        ["XR-1", "جدة", "", "—", "-"],
-        ["XR-2", "———", "سليمة", "سليمة", "D-2"],
-        ["XR-3", "الرياض", "", "", ""],
+        ["XR-1", "جدة", "", "—", "-", "P-1"],
+        ["XR-2", "———", "سليمة", "سليمة", "D-2", "-"],
+        ["XR-3", "الرياض", "", "", "", "P-3"],
       ]
     ));
     expect(day1.record.rows.every((row) => row.validation.valid)).toBe(true);
@@ -83,19 +83,23 @@ describe("re-importing exceptional cases to the same month", () => {
     const plan = planAdhocAssignment({ rows: saved1.rows, mode: "fanout", targets: [{ username: EMPLOYEE }], importId: saved1.importId });
     expect((await assignAdhocPlan(root, saved1, plan.plan, "admin")).ok).toBe(true);
 
+    const statusBefore = (await loadAdhocEntriesForEmployeeView(root, EMPLOYEE, false))
+      .map((entry) => [displayXrayImageId(entry), entry.assignedTo, entry.status])
+      .sort();
+    expect(statusBefore).toHaveLength(3);
     const before = await employeeRows(root);
     expect(before.get("XR-1")).toMatchObject({ xrayLevelOneResult: "", portName: "جدة" });
 
     // Day 2: the same cases plus two new ones, columns reordered, renamed and
     // extended (manifest, chassis), and the old dashes still in a few cells.
     const day2 = await reviewFile(root, "adh-day2", table(
-      ["رقم المنافيست", "نتيجة المستوى الثاني للأشعة", "رقم الاشعة الفريد", "معرف الاشعة", "نتيجة المستوى الاول", "اسم المنفذ", "رقم البيان المبدئي", "رقم الهيكل"],
+      ["رقم المنافيست", "نتيجة المستوى الثاني للأشعة", "رقم الاشعة الفريد", "معرف الاشعة", "نتيجة المستوى الاول", "اسم المنفذ", "رقم البيان المبدئي", "رقم الهيكل", "رقم اللوحة"],
       [
-        ["M-1", "اشتباه", "x", "XR-1", "سليمة", "مكة", "D-1", "CH-1"],
-        ["M-2", "اشتباه", "x", "XR-2", "اشتباه", "الدمام", "—", ""],
-        ["—", "سليمة", "x", "XR-3", "سليمة", "", "D-3", "CH-3"],
-        ["M-4", "سليمة", "x", "XR-4", "", "تبوك", "D-4", ""],
-        ["M-5", "", "x", "XR-5", "", "", "", ""],
+        ["M-1", "اشتباه", "x", "XR-1", "سليمة", "مكة", "D-1", "CH-1", "P-1-NEW"],
+        ["M-2", "اشتباه", "x", "XR-2", "اشتباه", "الدمام", "—", "", "P-2"],
+        ["—", "سليمة", "x", "XR-3", "سليمة", "", "D-3", "CH-3", "P-3"],
+        ["M-4", "سليمة", "x", "XR-4", "", "تبوك", "D-4", "", ""],
+        ["M-5", "", "x", "XR-5", "", "", "", "", ""],
       ]
     ));
 
@@ -103,7 +107,7 @@ describe("re-importing exceptional cases to the same month", () => {
     expect(day2.record.rows.filter((row) => row.validation.valid).map((row) => row.mapped.xrayImageId)).toEqual(["XR-4", "XR-5"]);
     expect(day2.priorFills.map((fill) => [fill.xrayImageId, fill.fields])).toEqual([
       ["XR-1", { declarationNumber: "D-1", chassisNumber: "CH-1", xrayLevelOneResult: "سليمة", xrayLevelTwoResult: "اشتباه", manifestNumber: "M-1" }],
-      ["XR-2", { portName: "الدمام", manifestNumber: "M-2" }],
+      ["XR-2", { portName: "الدمام", plateOrContainerNumber: "P-2", manifestNumber: "M-2" }],
       ["XR-3", { declarationNumber: "D-3", chassisNumber: "CH-3", xrayLevelOneResult: "سليمة", xrayLevelTwoResult: "سليمة" }],
     ]);
 
@@ -111,7 +115,7 @@ describe("re-importing exceptional cases to the same month", () => {
     const saved2 = await saveAdhocRecord(root, day2.record);
     await ensureAdhocSampleMaster(root, saved2);
     const result = await applyPriorFills(root, day2.priorFills);
-    expect(result).toEqual({ filledCases: 3, filledFields: 11, skippedClosedImports: [] });
+    expect(result).toEqual({ filledCases: 3, filledFields: 12, skippedClosedImports: [] });
 
     // What the employee's queue now shows for the assigned cases.
     const after = await employeeRows(root);
@@ -122,7 +126,17 @@ describe("re-importing exceptional cases to the same month", () => {
       declarationNumber: "D-1", // was "-"
       manifestNumber: "M-1",
     });
-    expect(after.get("XR-2")).toMatchObject({ portName: "الدمام", xrayLevelOneResult: "سليمة", declarationNumber: "D-2", manifestNumber: "M-2" });
+    expect(after.get("XR-1")?.plateOrContainerNumber).toBe("P-1"); // recorded plate kept
+    expect(after.get("XR-2")).toMatchObject({
+      portName: "الدمام", plateOrContainerNumber: "P-2", xrayLevelOneResult: "سليمة", declarationNumber: "D-2", manifestNumber: "M-2",
+    });
+
+    // The cases themselves are untouched: same entries, same employee, same status.
+    const statusOf = async () =>
+      (await loadAdhocEntriesForEmployeeView(root, EMPLOYEE, false))
+        .map((entry) => [displayXrayImageId(entry), entry.assignedTo, entry.status])
+        .sort();
+    expect(await statusOf()).toEqual(statusBefore);
     expect(after.get("XR-3")).toMatchObject({ xrayLevelOneResult: "سليمة", declarationNumber: "D-3" });
     expect(after.get("XR-3")?.manifestNumber ?? null).toBeNull(); // the file's "—" is not a value
 
