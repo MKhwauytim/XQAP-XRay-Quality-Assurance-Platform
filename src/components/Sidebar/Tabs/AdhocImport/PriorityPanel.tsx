@@ -20,7 +20,9 @@ type Props = {
  */
 export function PriorityPanel({ directoryHandle, record, operator }: Props) {
   const L = useLabels();
-  const [scope, setScope] = useState<{ importId: string; value: FileCaseScope } | null>(null);
+  // Keyed on the record itself: after an assign or exclude the old scope must
+  // not be offered (and persisted into the users' priority) while the new one loads.
+  const [scope, setScope] = useState<{ record: AdhocRecord; value: FileCaseScope } | null>(null);
   const [users, setUsers] = useState(() => readUserManagementState().users);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -29,12 +31,12 @@ export function PriorityPanel({ directoryHandle, record, operator }: Props) {
   useEffect(() => {
     let live = true;
     loadPreviouslyAttachedCases(directoryHandle, record.importId)
-      .then((attached) => { if (live) setScope({ importId: record.importId, value: fileCaseScope(record, attached) }); })
+      .then((attached) => { if (live) setScope({ record, value: fileCaseScope(record, attached) }); })
       .catch((error: unknown) => logError("adhocImport:priorityScope", error));
     return () => { live = false; };
   }, [directoryHandle, record]);
 
-  const current = scope?.importId === record.importId ? scope.value : null;
+  const current = scope?.record === record ? scope.value : null;
   const heldHere = users.filter((user) => user.priority?.importId === record.importId);
 
   async function run(set: boolean): Promise<void> {

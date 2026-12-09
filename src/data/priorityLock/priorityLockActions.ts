@@ -19,7 +19,9 @@ export async function applyPriorityToUsers(
   const targets = new Set(usernames.filter((name) => state.users.some((user) => user.username === name)));
   if (targets.size === 0) return 0;
   const next = { ...state, users: withPriority(state.users, targets, priority, new Date().toISOString()) };
-  writeUserManagementState(next);
+  // Disk first: a failed write must leave this admin's view matching what
+  // every other machine sees, not show a hold (or a release) that never landed.
   await syncUserManagementToDisk(directoryHandle, next, actor);
+  writeUserManagementState(next);
   return targets.size;
 }

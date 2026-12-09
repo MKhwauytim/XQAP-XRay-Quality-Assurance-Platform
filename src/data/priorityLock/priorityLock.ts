@@ -38,8 +38,10 @@ export function priorityField(priority: UserPriority | undefined): { priority?: 
 
 /**
  * How many of `username`'s live cases among `entries` have a result: the entry
- * is completed, or its assignee submitted an answer. Replaced cases are not the
- * employee's to finish.
+ * is completed, its assignee submitted an answer, or the employee asked for a
+ * replacement — that case now waits on an approver whose page a held employee
+ * cannot open, so counting it as open would hold them with no way out.
+ * Replaced cases are not the employee's to finish.
  */
 export function priorityProgress(
   entries: readonly DistributionEntry[],
@@ -50,7 +52,12 @@ export function priorityProgress(
     answers.filter((answer) => answer.status === "submitted").map((answer) => `${answer.xrayImageId}::${answer.answeredBy}`)
   );
   const own = entries.filter((entry) => entry.assignedTo === username && entry.status !== "replaced");
-  const done = own.filter((entry) => entry.status === "completed" || submitted.has(`${entry.xrayImageId}::${username}`)).length;
+  const done = own.filter(
+    (entry) =>
+      entry.status === "completed" ||
+      entry.status === "replacement-requested" ||
+      submitted.has(`${entry.xrayImageId}::${username}`)
+  ).length;
   return { total: own.length, done };
 }
 

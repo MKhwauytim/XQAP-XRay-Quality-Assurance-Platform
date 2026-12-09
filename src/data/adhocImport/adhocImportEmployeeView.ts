@@ -215,22 +215,7 @@ async function loadStoreEntries(
   canSeeAll: boolean
 ): Promise<AdhocDistributionEntry[]> {
   try {
-    const storeFolder = adhocMonthFolder(target.importId);
-    const sample = await loadSampleMaster(directoryHandle, storeFolder);
-    const sampleRows = (sample?.rows ?? []) as PreparedPopulationRow[];
-    if (sampleRows.length === 0) return [];
-
-    const dist = await loadOrDeriveDistributionCurrentForRead(directoryHandle, storeFolder, sampleRows);
-    const entries = dist?.entries ?? [];
-    // Personal-scope users only ever see rows assigned to them — same
-    // scoping rule the real-month views apply to `distribution.current`.
-    const scoped = canSeeAll ? entries : entries.filter((e) => e.assignedTo === username);
-
-    return scoped.map((entry) => ({
-      ...entry,
-      adhocImportId: target.importId,
-      adhocFileName: target.fileName,
-    }));
+    return await readStoreEntries(directoryHandle, target, username, canSeeAll);
   } catch (error) {
     // One corrupt/unreadable ad-hoc import must not blank out the others
     // or the real month's assignments — skip it and keep going.
@@ -239,9 +224,39 @@ async function loadStoreEntries(
   }
 }
 
+/** One import's entries, tagged with the import. Throws when the store cannot be read. */
+async function readStoreEntries(
+  directoryHandle: DirectoryHandleLike,
+  target: AdhocStoreTarget,
+  username: string,
+  canSeeAll: boolean
+): Promise<AdhocDistributionEntry[]> {
+  const storeFolder = adhocMonthFolder(target.importId);
+  const sample = await loadSampleMaster(directoryHandle, storeFolder);
+  const sampleRows = (sample?.rows ?? []) as PreparedPopulationRow[];
+  if (sampleRows.length === 0) return [];
+
+  const dist = await loadOrDeriveDistributionCurrentForRead(directoryHandle, storeFolder, sampleRows);
+  const entries = dist?.entries ?? [];
+  // Personal-scope users only ever see rows assigned to them — same
+  // scoping rule the real-month views apply to `distribution.current`.
+  const scoped = canSeeAll ? entries : entries.filter((e) => e.assignedTo === username);
+
+  return scoped.map((entry) => ({
+    ...entry,
+    adhocImportId: target.importId,
+    adhocFileName: target.fileName,
+  }));
+}
+
 /**
  * The entries of the named imports, whatever month they are linked to — the
- * «أولوية قصوى» queue. Opens only those stores; same fail-soft contract as above.
+ * «أولوية قصوى» queue. Opens only those stores.
+ *
+ * Unlike every other reader here this one THROWS when a store cannot be read:
+ * the hold decides "finished" from these entries, and an unreadable store
+ * folded into `[]` would read as "no cases left" and release the employee on
+ * one transient share error.
  */
 export async function loadAdhocEntriesForImports(
   directoryHandle: DirectoryHandleLike,
@@ -259,7 +274,7 @@ export async function loadAdhocEntriesForImports(
   const fileNames = new Map(index.map((entry) => [entry.importId, entry.fileName]));
   const perImport = await Promise.all(
     importIds.map((importId) =>
-      loadStoreEntries(directoryHandle, { importId, fileName: fileNames.get(importId) ?? importId }, username, canSeeAll)
+      readStoreEntries(directoryHandle, { importId, fileName: fileNames.get(importId) ?? importId }, username, canSeeAll)
     )
   );
   return perImport.flat();

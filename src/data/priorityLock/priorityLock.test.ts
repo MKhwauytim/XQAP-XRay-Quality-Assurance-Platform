@@ -75,6 +75,11 @@ describe("priorityProgress", () => {
     expect(priorityProgress(entries, answers, "emp")).toEqual({ total: 4, done: 2 });
   });
 
+  it("counts a replacement the employee asked for as done — it now waits on an approver", () => {
+    const entries = [entry("a", "1", "emp", "replacement-requested"), entry("a", "2")];
+    expect(priorityProgress(entries, [], "emp")).toEqual({ total: 2, done: 1 });
+  });
+
   it("ignores replaced cases and cases of other employees", () => {
     const entries = [entry("a", "1"), entry("a", "2", "emp", "replaced"), entry("a", "3", "other")];
     expect(priorityProgress(entries, [answer("a", "1")], "emp")).toEqual({ total: 1, done: 1 });
