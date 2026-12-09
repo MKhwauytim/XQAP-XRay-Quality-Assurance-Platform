@@ -12,6 +12,7 @@ import { PageHeader } from "../../../../components/PageHeader/PageHeader";
 import DataTable, { type DataTableCol } from "../../../../components/DataTable";
 import { ConfirmDialog } from "../../../ConfirmDialog/ConfirmDialog";
 import { useWorkspace } from "../../../../data/workspace/useWorkspace";
+import { PriorityPanel } from "./PriorityPanel";
 import { useColumnPreset } from "../../../../data/preferences/useColumnPreset";
 import { subscribeToDataRefresh } from "../../../../data/workspace/dataRefreshSignal";
 import { useLabels } from "../../../../data/labels/useLabels";
@@ -1761,6 +1762,9 @@ export default function AdhocImportTab() {
                   busy={assigning}
                   onAssign={(plan) => void handleAssign(plan)}
                 />
+              )}
+              {role === "admin" && editor.persisted && directoryHandle && (
+                <PriorityPanel directoryHandle={directoryHandle} record={editor.record} operator={operator} />
               )}
             </>
           )}

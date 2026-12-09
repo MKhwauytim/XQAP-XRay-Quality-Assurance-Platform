@@ -14,6 +14,7 @@ import { withResourceLock } from "../storage/webLocks";
 import { WORKSPACE_FILE_NAMES } from "./workspaceDefaults";
 import { WORKSPACE_SCHEMA_VERSION, type UsersPermissionsFile } from "./workspaceTypes";
 import { getUserDataRoot } from "./workspacePaths";
+import { priorityField } from "../priorityLock/priorityLock";
 
 /**
  * Either the write landed, or it was abandoned WITHOUT touching the file —
@@ -108,6 +109,7 @@ export async function syncUserManagementToDisk(
               role: u.role,
               isActive: u.isActive,
               hasCertScanLicense: u.hasCertScanLicense ?? false,
+              ...priorityField(u.priority),
               createdAt: u.createdAt,
               createdBy: actor,
               updatedAt: u.updatedAt,

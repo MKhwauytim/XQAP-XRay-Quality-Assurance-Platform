@@ -1,13 +1,17 @@
 import { Trash2 } from "lucide-react";
-import { useState, type Dispatch, type FormEventHandler, type SetStateAction } from "react";
+import { useEffect, useState, type Dispatch, type FormEventHandler, type SetStateAction } from "react";
 
-import type { AuthRole } from "../../../../auth/authTypes";
+import type { AuthRole, UserPriority } from "../../../../auth/authTypes";
 import {
   MANAGED_ROLES,
   normalizeUsername,
   type ManagedLoginUser,
 } from "../../../../auth/userManagement";
 import { getLabels } from "../../../../data/labels/labelsStore";
+import { isPriorityHeld, withPriority, type PriorityProgress } from "../../../../data/priorityLock/priorityLock";
+import { loadPriorityProgress } from "../../../../data/priorityLock/priorityLockLoader";
+import { useWorkspace } from "../../../../data/workspace/useWorkspace";
+import { logError } from "../../../../data/storage/errorLogger";
 import type { UserFormState } from "./userForm";
 import Pagination from "../../../../components/Pagination/Pagination";
 import { clampPage, pageSlice } from "../../../../utils/paginationUtils";
@@ -48,6 +52,41 @@ type UsersSectionProps = {
   deleteBlockedInfo: { userId: string; lines: string[] } | null;
 };
 
+/** «أولوية قصوى»: which file holds the account, how far along it is, and the way back to «نشط». */
+function PriorityStatus({ user, props }: { user: ManagedLoginUser; props: UsersSectionProps }) {
+  const L = getLabels();
+  const priority = user.priority!;
+  const progress = usePriorityProgress(user.username, priority);
+  const progressText = progress === null
+    ? ""
+    : (isPriorityHeld(progress) ? L.priority_user_progress : L.priority_user_complete)
+        .replace("{done}", String(progress.done))
+        .replace("{total}", String(progress.total));
+  return <span className="um-priority-status">
+    <span className="um-priority-chip">{L.priority_user_held.replace("{fileName}", priority.fileName || priority.importId)}</span>
+    {progressText && <span className="um-priority-progress">{progressText}</span>}
+    {props.canEdit && <button type="button" className="um-priority-release" disabled={props.isSaving} onClick={() => props.onUpdateUser(user.id, (current) => withPriority([current], new Set([current.username]), null, new Date().toISOString())[0])}>{L.priority_release_button}</button>}
+  </span>;
+}
+
+/** The held employee's progress, read from the workspace; null while unknown. */
+function usePriorityProgress(username: string, priority: UserPriority): PriorityProgress | null {
+  const { directoryHandle } = useWorkspace();
+  const [state, setState] = useState<{ key: string; value: PriorityProgress } | null>(null);
+  const key = `${username}@${priority.importId}@${priority.setAt}`;
+  useEffect(() => {
+    if (!directoryHandle) return;
+    let live = true;
+    loadPriorityProgress(directoryHandle, username, priority)
+      .then((value) => { if (live) setState({ key, value }); })
+      .catch((error: unknown) => logError("userManagement:priorityProgress", error));
+    return () => { live = false; };
+    // `priority` is identified by `key`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [directoryHandle, key]);
+  return state?.key === key ? state.value : null;
+}
+
 function UserRow({ user, props }: { user: ManagedLoginUser; props: UsersSectionProps }) {
   const identityDraft = props.getIdentityDraft(user);
   const hasIdentityChanges = normalizeUsername(identityDraft.username) !== user.username
@@ -69,8 +108,9 @@ function UserRow({ user, props }: { user: ManagedLoginUser; props: UsersSectionP
       {MANAGED_ROLES.map((role) => <option key={role.id} value={role.id}>{role.label}</option>)}
     </select>
     <div className="um-user-toggles">
-      <label className="um-toggle-label"><input type="checkbox" checked={user.isActive} disabled={!props.canEdit || props.isSaving} onChange={(event) => props.onUpdateUser(user.id, (current) => ({ ...current, isActive: event.target.checked }))} /><span>{user.isActive ? "نشط" : "موقوف"}</span></label>
+      <label className="um-toggle-label"><input type="checkbox" checked={user.isActive} disabled={!props.canEdit || props.isSaving} onChange={(event) => props.onUpdateUser(user.id, (current) => ({ ...current, isActive: event.target.checked }))} /><span>{!user.isActive ? "موقوف" : user.priority ? getLabels().priority_status_label : getLabels().priority_status_active}</span></label>
       <label className="um-toggle-label"><input type="checkbox" checked={user.hasCertScanLicense ?? false} disabled={!props.canEdit || props.isSaving} onChange={(event) => props.onUpdateUser(user.id, (current) => ({ ...current, hasCertScanLicense: event.target.checked }))} /><span>CertScan</span></label>
+      {user.priority && <PriorityStatus user={user} props={props} />}
     </div>
     <div className="um-password-reset">
       <input type="password" value={props.resetPasswords[user.id] ?? ""} disabled={!props.canResetPasswords || props.isSaving} onChange={(event) => props.setResetPasswords((current) => ({ ...current, [user.id]: event.target.value }))} placeholder="كلمة مرور جديدة" autoComplete="new-password" />

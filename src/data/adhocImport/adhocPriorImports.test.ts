@@ -8,6 +8,7 @@ import { projectTable } from "./adhocRowProjection";
 import type { AdhocRecord, AdhocRow } from "./adhocImportModel";
 import {
   applyPriorFills,
+  fileCaseScope,
   loadPreviouslyAttachedCases,
   markPreviouslyAttached,
   planPriorFills,
@@ -56,7 +57,7 @@ describe("ad-hoc import accepts rows without L1/L2 results", () => {
 });
 
 function prior(id: string, mapped: AdhocRow["mapped"] = { xrayImageId: id }): [string, PriorCase] {
-  return [`5-may-2026::${id}`, { importId: "adh-yesterday", rowKey: `s1:${id}`, mapped }];
+  return [`5-may-2026::${id}`, { importId: "adh-yesterday", rowKey: `s1:${id}`, mapped, assignees: [] }];
 }
 
 describe("markPreviouslyAttached", () => {
@@ -167,5 +168,21 @@ describe("applyPriorFills", () => {
     ]);
 
     expect(result).toEqual({ filledCases: 0, filledFields: 0, skippedClosedImports: ["adh-yesterday"] });
+  });
+});
+
+describe("fileCaseScope", () => {
+  it("names the file's own cases and the ones an earlier import attached, with their assignees", () => {
+    const own = { ...row("XR-4"), assignments: [{ username: "emp" }] } as AdhocRow;
+    const attachedEarlier = row("XR-1", false);
+    const otherwiseInvalid = row("XR-8", false);
+    const excluded = { ...row("XR-9"), excludedByAdmin: true };
+    const attached = new Map<string, PriorCase>([
+      ["5-may-2026::XR-1", { importId: "adh-day1", rowKey: "s1:XR-1", mapped: { xrayImageId: "XR-1" }, assignees: ["emp2"] }],
+    ]);
+    expect(fileCaseScope(record("adh-day2", [own, attachedEarlier, otherwiseInvalid, excluded]), attached)).toEqual({
+      cases: ["adh-day2::XR-4", "adh-day1::XR-1"],
+      assignees: ["emp", "emp2"],
+    });
   });
 });

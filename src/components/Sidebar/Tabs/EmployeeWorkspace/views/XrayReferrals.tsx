@@ -25,7 +25,8 @@ import { useVisibleUnsavedWorkMonthGuard } from "../../../../../hooks/useVisible
 import { useUnsavedWork } from "../../../../../hooks/useUnsavedWork";
 import type { AnswerSaveOutcome, FieldAnswer, ItemAnswer } from "../../../../../data/answers/answerTypes";
 import { isAnswerQueuedPending, loadPendingAnswerRecords } from "../../../../../data/answers/answerLocalMirror";
-import { ADHOC_MONTH_FOLDER_PREFIX } from "../../../../../data/adhocImport/adhocImportModel";
+import { ADHOC_MONTH_FOLDER_PREFIX, adhocMonthFolder } from "../../../../../data/adhocImport/adhocImportModel";
+import { useHeldPriority } from "../../../../../data/priorityLock/PriorityLockContext";
 import { overlayPendingAnswers } from "../../../../../data/answers/overlayPendingAnswers";
 import {
   loadOrDeriveDistributionCurrentStrictForRead,
@@ -888,8 +889,14 @@ export default function XrayReferrals({ directoryHandle }: Props) {
 
   const [loadState, setLoadState]   = useState<LoadState>("idle");
   const { selection: globalMonth, registerMonthChangeGuard } = useGlobalMonth();
+  // «أولوية قصوى»: the held file's own store stands in for the month. Every row
+  // in a held queue is ad-hoc, so its writes still route by entry
+  // (monthFolderForEntry) to whichever store the case lives in.
+  const heldPriority = useHeldPriority();
   // Pending months have no folder on disk yet — treat them as "no data" (empty states).
-  const selMonth = globalMonth.kind === "existing" ? globalMonth.folderName : "";
+  const selMonth = heldPriority
+    ? adhocMonthFolder(heldPriority.importId)
+    : globalMonth.kind === "existing" ? globalMonth.folderName : "";
   const [entries, setEntries]       = useState<DistributionEntry[]>([]);
   const [allEntries, setAllEntries] = useState<DistributionEntry[]>([]);
   const [pendingReferralIds, setPendingReferralIds] = useState<Set<string>>(new Set());
@@ -1340,7 +1347,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
       // (fromEmployee / employeeUsername === username), so one queue file is enough.
       const scopeOpts = { scopeToUser: canSeeAll ? undefined : username };
       const { entries: adhocEntriesPromise, answers: adhocAnswersPromise } =
-        beginAdhocReads(directoryHandle, username, canSeeAll, selMonth);
+        beginAdhocReads(directoryHandle, username, canSeeAll, selMonth, heldPriority);
       const [
         referralLog,
         replacementLog,
@@ -1425,6 +1432,15 @@ export default function XrayReferrals({ directoryHandle }: Props) {
         setAnswers(settled.answers);
         setLoadState("ready");
       };
+
+      // A held queue IS the import's entries: its store is not a month, so the
+      // mirror and sample-master phases below must not read it as one.
+      if (heldPriority) {
+        finalizeBootSources();
+        if (token !== loadTokenRef.current) return;
+        commit(adhocEntries, null, null, adhocAnswerItems);
+        return;
+      }
 
       // ── Phase 2 (personal scope only): can the mirror answer on its own? ──
       // The mirror is a projection of the distribution log stamped with the
@@ -1561,7 +1577,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
       }
       setLoadState("error");
     }
-  }, [directoryHandle, selMonth, username, canSeeAll, localSubmissions]);
+  }, [directoryHandle, selMonth, username, canSeeAll, localSubmissions, heldPriority]);
   /* eslint-enable react-hooks/preserve-manual-memoization */
 
   // eslint-disable-next-line react-hooks/set-state-in-effect -- async data load; setState fires inside loadData's async callback, not synchronously in the effect body

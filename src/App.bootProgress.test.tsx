@@ -54,7 +54,7 @@ vi.mock("./components/NotificationBanner/NotificationBanner", () => ({ Notificat
 
 vi.mock("./auth/userManagement", () => ({
   hasRolePermission: () => true,
-  readUserManagementState: () => ({ permissions: [] }),
+  readUserManagementState: () => ({ permissions: [], users: [] }),
   roleCeilingFor: () => undefined,
   subscribeToUserManagementChanges: () => () => {},
 }));

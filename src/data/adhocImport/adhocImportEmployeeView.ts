@@ -201,33 +201,67 @@ export async function loadAdhocEntriesForEmployeeView(
   if (stores.length === 0) return [];
 
   const perImport = await Promise.all(
-    stores.map(async (indexEntry): Promise<AdhocDistributionEntry[]> => {
-      try {
-        const storeFolder = adhocMonthFolder(indexEntry.importId);
-        const sample = await loadSampleMaster(directoryHandle, storeFolder);
-        const sampleRows = (sample?.rows ?? []) as PreparedPopulationRow[];
-        if (sampleRows.length === 0) return [];
-
-        const dist = await loadOrDeriveDistributionCurrentForRead(directoryHandle, storeFolder, sampleRows);
-        const entries = dist?.entries ?? [];
-        // Personal-scope users only ever see rows assigned to them — same
-        // scoping rule the real-month views apply to `distribution.current`.
-        const scoped = canSeeAll ? entries : entries.filter((e) => e.assignedTo === username);
-
-        return scoped.map((entry) => ({
-          ...entry,
-          adhocImportId: indexEntry.importId,
-          adhocFileName: indexEntry.fileName,
-        }));
-      } catch (error) {
-        // One corrupt/unreadable ad-hoc import must not blank out the others
-        // or the real month's assignments — skip it and keep going.
-        logError("adhocImportEmployeeView:loadImportEntries", error);
-        return [];
-      }
-    })
+    stores.map((target) => loadStoreEntries(directoryHandle, target, username, canSeeAll))
   );
 
+  return perImport.flat();
+}
+
+/** One import's entries, tagged with the import; `[]` on any failure. */
+async function loadStoreEntries(
+  directoryHandle: DirectoryHandleLike,
+  target: AdhocStoreTarget,
+  username: string,
+  canSeeAll: boolean
+): Promise<AdhocDistributionEntry[]> {
+  try {
+    const storeFolder = adhocMonthFolder(target.importId);
+    const sample = await loadSampleMaster(directoryHandle, storeFolder);
+    const sampleRows = (sample?.rows ?? []) as PreparedPopulationRow[];
+    if (sampleRows.length === 0) return [];
+
+    const dist = await loadOrDeriveDistributionCurrentForRead(directoryHandle, storeFolder, sampleRows);
+    const entries = dist?.entries ?? [];
+    // Personal-scope users only ever see rows assigned to them — same
+    // scoping rule the real-month views apply to `distribution.current`.
+    const scoped = canSeeAll ? entries : entries.filter((e) => e.assignedTo === username);
+
+    return scoped.map((entry) => ({
+      ...entry,
+      adhocImportId: target.importId,
+      adhocFileName: target.fileName,
+    }));
+  } catch (error) {
+    // One corrupt/unreadable ad-hoc import must not blank out the others
+    // or the real month's assignments — skip it and keep going.
+    logError("adhocImportEmployeeView:loadImportEntries", error);
+    return [];
+  }
+}
+
+/**
+ * The entries of the named imports, whatever month they are linked to — the
+ * «أولوية قصوى» queue. Opens only those stores; same fail-soft contract as above.
+ */
+export async function loadAdhocEntriesForImports(
+  directoryHandle: DirectoryHandleLike,
+  username: string,
+  canSeeAll: boolean,
+  importIds: readonly string[]
+): Promise<AdhocDistributionEntry[]> {
+  if (importIds.length === 0) return [];
+  let index: AdhocIndexEntry[] = [];
+  try {
+    index = await loadAdhocImportIndex(directoryHandle);
+  } catch (error) {
+    logError("adhocImportEmployeeView:loadIndex", error);
+  }
+  const fileNames = new Map(index.map((entry) => [entry.importId, entry.fileName]));
+  const perImport = await Promise.all(
+    importIds.map((importId) =>
+      loadStoreEntries(directoryHandle, { importId, fileName: fileNames.get(importId) ?? importId }, username, canSeeAll)
+    )
+  );
   return perImport.flat();
 }
 

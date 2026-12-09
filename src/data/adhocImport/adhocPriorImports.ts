@@ -23,6 +23,8 @@ export type PriorCase = {
   importId: string;
   rowKey: string;
   mapped: AdhocMappedRow;
+  /** Who the earlier import assigned this case to. */
+  assignees: string[];
 };
 
 /** Blank fields of one earlier-attached case, and the values the new file brings for them. */
@@ -65,7 +67,12 @@ export async function loadPreviouslyAttachedCases(
       if (!row.validation.valid || row.excludedByAdmin) continue;
       const key = periodKey(record.monthBinding, row);
       if (key !== null && !cases.has(key)) {
-        cases.set(key, { importId: record.importId, rowKey: row.rowKey, mapped: row.mapped });
+        cases.set(key, {
+          importId: record.importId,
+          rowKey: row.rowKey,
+          mapped: row.mapped,
+          assignees: row.assignments.map((assignment) => assignment.username),
+        });
       }
     }
   }
@@ -178,4 +185,36 @@ export async function applyPriorFills(
     result.filledFields += filled.fields;
   }
   return result;
+}
+
+/** The cases one file stands for, wherever they were attached, and who holds them. */
+export type FileCaseScope = {
+  /** `importId::originalXrayImageId`, one per case. */
+  cases: string[];
+  assignees: string[];
+};
+
+/**
+ * Every case `record`'s file names: its own valid rows, plus the rows an
+ * earlier import already attached for the same period. Rows invalid for any
+ * other reason name no case.
+ */
+export function fileCaseScope(record: AdhocRecord, attached: ReadonlyMap<string, PriorCase>): FileCaseScope {
+  const cases = new Set<string>();
+  const assignees = new Set<string>();
+  for (const row of record.rows) {
+    const id = row.mapped.xrayImageId;
+    if (typeof id !== "string" || id === "" || row.excludedByAdmin) continue;
+    if (row.validation.valid) {
+      cases.add(`${record.importId}::${id}`);
+      row.assignments.forEach((assignment) => assignees.add(assignment.username));
+      continue;
+    }
+    const key = periodKey(record.monthBinding, row);
+    const prior = key === null ? undefined : attached.get(key);
+    if (!prior) continue;
+    cases.add(`${prior.importId}::${id}`);
+    prior.assignees.forEach((username) => assignees.add(username));
+  }
+  return { cases: [...cases], assignees: [...assignees] };
 }

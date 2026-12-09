@@ -1,4 +1,4 @@
-import type { AuthRole } from "../../auth/authTypes";
+import type { AuthRole, UserPriority } from "../../auth/authTypes";
 import type { PasswordHashRecord } from "../../auth/passwordCrypto";
 
 export const WORKSPACE_SCHEMA_VERSION = "1.0.0" as const;
@@ -92,6 +92,8 @@ export type ManagedUser = {
   role: AuthRole;
   isActive: boolean;
   hasCertScanLicense: boolean;
+  /** «أولوية قصوى»; absent for an ordinary account. */
+  priority?: UserPriority;
   createdAt: string;
   createdBy: string;
   updatedAt: string;
