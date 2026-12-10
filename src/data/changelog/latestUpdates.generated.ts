@@ -5,6 +5,13 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v167.0",
+    "date": "2026-12-10",
+    "bucket": "feature",
+    "scope": "priority-lock",
+    "title": "the same x-ray in a held file and in another month or import is inspected once"
+  },
+  {
     "version": "v166.2",
     "date": "2026-12-09",
     "bucket": "fix",
@@ -66,12 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "fix",
     "scope": "workspace",
     "title": "a case with saved or reopened answers no longer reads «لم تُبدأ»"
-  },
-  {
-    "version": "v164.10",
-    "date": "2026-12-08",
-    "bucket": "enhancement",
-    "scope": "referrals",
-    "title": "supervisors and admins skip the approval desk — a transfer or replacement they file is approved in the same click"
   }
 ];
