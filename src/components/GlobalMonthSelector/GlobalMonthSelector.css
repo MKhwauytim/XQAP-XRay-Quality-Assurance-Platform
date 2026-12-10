@@ -274,3 +274,18 @@
 
 /* The create popover anchors to the rail, which is narrower than the toolbar;
    the side it opens toward is the `align` prop at the call site, not CSS. */
+
+/* An isolated import is picked: say which pages follow it and which month the
+   others stay on, so the selector never reads as a month it is not. */
+.gms-adhoc-hint {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.8);
+  max-width: 220px;
+  line-height: 1.3;
+}
+
+.gms-sidebar .gms-adhoc-hint {
+  grid-column: 1 / -1;
+  max-width: none;
+  color: rgba(255, 255, 255, 0.6);
+}

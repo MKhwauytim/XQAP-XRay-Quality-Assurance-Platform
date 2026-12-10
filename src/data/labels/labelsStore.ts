@@ -241,6 +241,8 @@ export const DEFAULT_LABELS = {
   gm_open_badge:           "مفتوح",
   gm_no_months:            "لا توجد أشهر",
   gm_all_months:           "كل الأشهر",
+  gm_adhoc_group:          "حالات استثنائية معزولة",
+  gm_adhoc_scope_hint:     "يُطبَّق على الإحالات والنتائج فقط — بقية الصفحات على {month}",
   gm_month_switch_confirm: "توجد بيانات غير محفوظة في معالجة المجتمع — تغيير الشهر سيتجاهلها ويحمّل بيانات الشهر المحدد. هل تريد المتابعة؟",
   // Sibling of gm_month_switch_confirm for the OTHER unsaved-work surface: an
   // employee's typed-but-unsaved answers in the inspection form.
@@ -327,6 +329,7 @@ export const DEFAULT_LABELS = {
   ew_case_filter_adhoc:            "حالات استثنائية",
   // Per-case origin column in tables and exported files (caseOrigin.ts).
   case_origin_column:              "نوع الحالة",
+  col_adhoc_file:                  "ملف الاستيراد",
   case_origin_index:               "مستهدف المؤشر",
   case_origin_exceptional:         "حالة استثنائية",
   ew_move_to_exceptional:          "نقل للاستثنائية ({n})",

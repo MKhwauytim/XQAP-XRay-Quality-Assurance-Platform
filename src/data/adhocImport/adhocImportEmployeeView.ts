@@ -34,6 +34,11 @@ export function isAdhocEntry(
   return typeof (entry as Partial<AdhocDistributionEntry>).adhocImportId === "string";
 }
 
+/** The exceptional file an entry came from, or null for a case from the month's own sample. */
+export function adhocFileOf(entry: DistributionEntry): string | null {
+  return isAdhocEntry(entry) ? entry.adhocFileName || entry.adhocImportId : null;
+}
+
 /**
  * The id to SHOW for an entry, whatever kind of queue it is sitting in.
  *

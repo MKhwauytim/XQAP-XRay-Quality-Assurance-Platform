@@ -55,6 +55,7 @@ import { appendWorkspaceAction, recordAction } from "../../../../../data/audit/a
 import type { ReplacementIndexRow } from "../../../../../data/population/replacementIndexTypes";
 import type { StageAliasMappings } from "../../../../../data/population/populationConfig";
 import { useWorkspaceStageMappings } from "../../../../../hooks/useWorkspaceStageMappings";
+import { filterByAdhocScope, useAdhocScope } from "../../../../../data/month/adhocScope";
 import { useGlobalMonth } from "../../../../../data/month/useGlobalMonth";
 import {
   loadSampleMaster,
@@ -1060,11 +1061,13 @@ export default function XrayReferrals({ directoryHandle }: Props) {
   // Permissioned oversight view: the picked employee's rows, or everyone's.
   // This predicate is the ONLY thing the picker changes — chip counts,
   // `displayEntries`, the table and the stats strip all flow from here.
+  // An isolated import picked in the top-right selector narrows it further.
+  const adhocScope = useAdhocScope();
   const scopedEntries = useMemo(
-    () => (canSeeAll && scopeEmployee !== QUEUE_SCOPE_ALL
+    () => filterByAdhocScope(canSeeAll && scopeEmployee !== QUEUE_SCOPE_ALL
       ? entries.filter((e) => e.assignedTo === scopeEmployee)
-      : entries),
-    [entries, canSeeAll, scopeEmployee]
+      : entries, adhocScope, (e) => e),
+    [entries, canSeeAll, scopeEmployee, adhocScope]
   );
   // Roster ∪ actual assignees, with per-employee counts. Rebuilt when `entries`
   // changes, which is also when the counts can move; see buildQueueScopeOptions.
@@ -2046,7 +2049,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
               // Neither can bounce a reviewer off an open row: resetToken moves
               // PAGING only, never the selection (`expandedKey`/`selEntryId`
               // are untouched).
-              resetToken={`${selMonth}::${scopeEmployee}::${caseFilter.value}::${caseFilter.importId}::${caseFilter.certScan}`}
+              resetToken={`${selMonth}::${adhocScope}::${scopeEmployee}::${caseFilter.value}::${caseFilter.importId}::${caseFilter.certScan}`}
               exportFileName={`صور الأشعة المحالة - ${selMonth || "كل الأشهر"}.xlsx`}
               expandedKey={selEntryId}
               onRowClick={(e) => selectEntry(e.xrayImageId)}
