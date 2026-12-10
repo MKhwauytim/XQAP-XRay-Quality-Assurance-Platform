@@ -1344,6 +1344,7 @@ export function CaseFilterBar({ state }: { state: CaseFilterState }) {
   return (
     <>
       <CaseFilterSwitcher value={state.value} counts={state.counts} onChange={state.setValue} />
+      {state.value === "adhoc" && state.importOptions.length > 0 && <AdhocImportPicker state={state} />}
       <CertScanFilterChips
         value={state.certScan}
         counts={state.certScanCounts}
@@ -1354,6 +1355,23 @@ export function CaseFilterBar({ state }: { state: CaseFilterState }) {
       />
       <StudyFilterChips value={state.study} counts={state.studyCounts} onChange={state.setStudy} />
     </>
+  );
+}
+
+/** Narrows «حالات استثنائية» to one exceptional file — an isolated import has no month to pick. */
+function AdhocImportPicker({ state }: { state: CaseFilterState }) {
+  const L = useLabels();
+  const total = state.importOptions.reduce((sum, o) => sum + o.count, 0);
+  return (
+    <label className="ew-adhoc-import-picker">
+      <span>{L.ew_adhoc_import_picker_label}</span>
+      <select value={state.importId} onChange={(event) => state.setImportId(event.target.value)}>
+        <option value="">{L.ew_adhoc_import_picker_all.replace("{count}", String(total))}</option>
+        {state.importOptions.map((o) => (
+          <option key={o.importId} value={o.importId}>{`${o.fileName} (${o.count})`}</option>
+        ))}
+      </select>
+    </label>
   );
 }
 

@@ -2046,7 +2046,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
               // Neither can bounce a reviewer off an open row: resetToken moves
               // PAGING only, never the selection (`expandedKey`/`selEntryId`
               // are untouched).
-              resetToken={`${selMonth}::${scopeEmployee}::${caseFilter.value}::${caseFilter.certScan}`}
+              resetToken={`${selMonth}::${scopeEmployee}::${caseFilter.value}::${caseFilter.importId}::${caseFilter.certScan}`}
               exportFileName={`صور الأشعة المحالة - ${selMonth || "كل الأشهر"}.xlsx`}
               expandedKey={selEntryId}
               onRowClick={(e) => selectEntry(e.xrayImageId)}

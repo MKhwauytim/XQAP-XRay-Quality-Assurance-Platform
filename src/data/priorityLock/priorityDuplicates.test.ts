@@ -234,7 +234,11 @@ describe("applyPriorityDuplicates + reflectPriorityAnswers", () => {
     expect(scan.folderLabels[adhocMonthFolder("adh-2-old")]).toContain("adh-2-old.xlsx");
     expect(await assigneeOf(root, MONTH, "X1")).toBe("sara");
 
-    const result = await applyPriorityDuplicates(root, priority, "admin");
+    const progress: string[] = [];
+    const result = await applyPriorityDuplicates(root, priority, "admin", { scan, onProgress: (p) => progress.push(`${p.phase}:${p.done}/${p.total}`) });
+    // Only the held store and the folders the preview found copies in are re-read.
+    expect(progress.filter((p) => p.startsWith("read")).at(-1)).toBe("read:3/3");
+    expect(progress.at(-1)).toBe("write:3/3");
     expect(result).toMatchObject({ copied: 1, pulled: 2, skipped: 0 });
 
     // 1 — the month case left sara for the held employee.

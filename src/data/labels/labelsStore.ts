@@ -424,6 +424,8 @@ export const DEFAULT_LABELS = {
   // CURRENT month they hold — both interpolated by the caller, so the reader
   // can see the size of a queue before switching into it.
   ew_queue_scope_label:            "نطاق العرض",
+  ew_adhoc_import_picker_label:    "ملف الاستيراد",
+  ew_adhoc_import_picker_all:      "كل الملفات ({count})",
   ew_queue_scope_all:              "الكل — جميع الموظفين ({count})",
   ew_queue_scope_option:           "{name} ({count})",
   ew_queue_scope_option_self:      "{name} — أنا ({count})",
@@ -1796,6 +1798,13 @@ export const DEFAULT_LABELS = {
   priority_duplicates_skip_completed_no_result: "مُغلقة كمكتملة في مكانها بإجابة «لا يوجد صورة»، فتبقى عند موظفها ويفحصها موظف الأولوية في ملفه",
   priority_duplicates_nothing:      "لا شيء يحتاج تغييراً: الموظف نفسه يملكها أو مكتملة دون إجابة محفوظة.",
   priority_duplicates_confirm:      "تنفيذ",
+  priority_duplicates_running:      "جارٍ التنفيذ…",
+  priority_duplicates_progress_read:  "جارٍ قراءة الأشهر والاستيرادات: {done} من {total}… لا تغلق الصفحة.",
+  priority_duplicates_progress_write: "جارٍ تطبيق التغييرات: {done} من {total}… لا تغلق الصفحة.",
+  priority_duplicates_result_title: "تمت معالجة الحالات المكررة",
+  priority_duplicates_close:        "إغلاق",
+  priority_duplicates_last_review:  "مراجعة التكرار: {date} — عُكست نتيجة {copied} حالة، وسُحبت {pulled} حالة، ولم تُنقل {skipped}.",
+  priority_duplicates_not_reviewed: "لم تُراجع الحالات المكررة لهذا الملف بعد: اضغط «تفعيل أولوية قصوى» لعرض التقرير.",
   priority_duplicates_later:        "لاحقاً",
   priority_duplicates_import_label: "استيراد «{file}»",
   priority_duplicates_failed:       "تعذّرت معالجة الحالات المكررة: {error}",

@@ -72,6 +72,9 @@ describe("CaseFilterBar (C2)", () => {
     const state: CaseFilterState = {
       value: "all",
       setValue: () => {},
+      importId: "",
+      setImportId: () => {},
+      importOptions: [],
       study: "all",
       setStudy: () => {},
       studyCounts: { all: 0, studied: 0, unstudied: 0 },
@@ -108,6 +111,9 @@ describe("ReferralWorkspaceShell — empty notice and stats title follow the Cer
     return {
       value: "all",
       setValue: () => {},
+      importId: "",
+      setImportId: () => {},
+      importOptions: [],
       study: "all",
       setStudy: () => {},
       studyCounts: { all: 0, studied: 0, unstudied: 0 },

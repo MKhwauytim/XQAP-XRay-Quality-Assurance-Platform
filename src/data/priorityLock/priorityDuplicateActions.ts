@@ -48,19 +48,39 @@ async function readStore(directoryHandle: DirectoryHandleLike, folder: string): 
   };
 }
 
-/** Every month and every import store, read fresh. */
-async function readAllStores(directoryHandle: DirectoryHandleLike): Promise<DuplicateStore[]> {
+/** How far a scan or an apply has got, for the admin watching it. */
+export type DuplicateProgress = { phase: "read" | "write"; done: number; total: number };
+export type OnDuplicateProgress = (progress: DuplicateProgress) => void;
+
+const READ_CONCURRENCY = 4;
+
+/** `folders`, read fresh a few at a time — a share answers several reads faster than one after another. */
+async function readStores(
+  directoryHandle: DirectoryHandleLike,
+  folders: readonly string[],
+  onProgress?: OnDuplicateProgress
+): Promise<DuplicateStore[]> {
   invalidateMonthLockCache();
-  const folders = [
+  const stores: (DuplicateStore | null)[] = new Array(folders.length).fill(null);
+  let next = 0;
+  let done = 0;
+  onProgress?.({ phase: "read", done, total: folders.length });
+  const worker = async () => {
+    while (next < folders.length) {
+      const index = next++;
+      stores[index] = await readStore(directoryHandle, folders[index]!);
+      onProgress?.({ phase: "read", done: ++done, total: folders.length });
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(READ_CONCURRENCY, folders.length) }, worker));
+  return stores.filter((store): store is DuplicateStore => store !== null);
+}
+
+async function allFolders(directoryHandle: DirectoryHandleLike): Promise<string[]> {
+  return [
     ...(await listMonthFolders(directoryHandle)).map((info) => info.folderName),
     ...(await listAdhocStoreImportIds(directoryHandle)).map(adhocMonthFolder),
   ];
-  const stores: DuplicateStore[] = [];
-  for (const folder of folders) {
-    const store = await readStore(directoryHandle, folder);
-    if (store) stores.push(store);
-  }
-  return stores;
 }
 
 /** A submitted answer is a finished inspection unless it says «لا يوجد صورة». */
@@ -83,7 +103,7 @@ function toTarget(entry: AdhocDistributionEntry): PriorityTarget {
   return { folder: adhocMonthFolder(entry.adhocImportId), xrayImageId: entry.xrayImageId, assignee: entry.assignedTo, caseKey: caseKeyOf(entry) };
 }
 
-async function writeCopies(directoryHandle: DirectoryHandleLike, plan: DuplicatePlan): Promise<void> {
+async function writeCopies(directoryHandle: DirectoryHandleLike, plan: DuplicatePlan, tick: () => void): Promise<void> {
   for (const { target, source } of plan.copy) {
     const written = await upsertItemAnswer(directoryHandle, target.folder, target.assignee, {
       ...source,
@@ -91,6 +111,7 @@ async function writeCopies(directoryHandle: DirectoryHandleLike, plan: Duplicate
       answeredBy: target.assignee,
     });
     if (!written.ok) throw new Error(written.error);
+    tick();
   }
 }
 
@@ -98,7 +119,8 @@ async function writePulls(
   directoryHandle: DirectoryHandleLike,
   plan: DuplicatePlan,
   actor: string,
-  fileName: string
+  fileName: string,
+  tick: (count: number) => void
 ): Promise<void> {
   const note = getLabels().priority_duplicate_event_note.replace("{file}", fileName);
   for (const folder of new Set(plan.pull.map((pull) => pull.folder))) {
@@ -109,6 +131,7 @@ async function writePulls(
     if (!appended.ok) throw new Error(appended.error);
     const sample = await loadSampleMaster(directoryHandle, folder);
     if (sample) await refreshDistributionCacheAfterWrite(directoryHandle, folder, sample.rows);
+    tick(events.length);
   }
 }
 
@@ -134,20 +157,28 @@ async function labelFolders(directoryHandle: DirectoryHandleLike, folders: reado
   );
 }
 
-async function planFresh(directoryHandle: DirectoryHandleLike, priority: UserPriority, actor: string): Promise<DuplicatePlan> {
+type Held = { targets: PriorityTarget[]; folders: string[] };
+
+async function heldTargets(directoryHandle: DirectoryHandleLike, priority: UserPriority, actor: string): Promise<Held> {
   const held = (await loadPriorityEntries(directoryHandle, actor, true, priority)).filter((entry) => entry.status !== "replaced");
-  if (held.length === 0) return planPriorityDuplicates([], [], () => true);
-  const stores = await readAllStores(directoryHandle);
-  return planPriorityDuplicates(held.map(toTarget), stores, await finishedTest(directoryHandle, stores));
+  const targets = held.map(toTarget);
+  return { targets, folders: [...new Set(targets.map((t) => t.folder))] };
 }
 
-/** Read-only: what settling the held file's duplicates would do. */
+async function planOver(directoryHandle: DirectoryHandleLike, targets: readonly PriorityTarget[], stores: readonly DuplicateStore[]): Promise<DuplicatePlan> {
+  return planPriorityDuplicates(targets, stores, await finishedTest(directoryHandle, stores));
+}
+
+/** Read-only: what settling the held file's duplicates would do. Reads every month and import. */
 export async function scanPriorityDuplicates(
   directoryHandle: DirectoryHandleLike,
   priority: UserPriority,
-  actor: string
+  actor: string,
+  onProgress?: OnDuplicateProgress
 ): Promise<DuplicateScan> {
-  const plan = await planFresh(directoryHandle, priority, actor);
+  const { targets } = await heldTargets(directoryHandle, priority, actor);
+  const stores = targets.length === 0 ? [] : await readStores(directoryHandle, await allFolders(directoryHandle), onProgress);
+  const plan = await planOver(directoryHandle, targets, stores);
   const folderLabels = await labelFolders(directoryHandle, [...new Set(plan.found.map((f) => f.folder))]);
   return { plan, summary: summarizeDuplicates(plan), folderLabels };
 }
@@ -156,18 +187,26 @@ export async function scanPriorityDuplicates(
  * Copies finished answers from elsewhere onto the held cases and takes
  * unfinished copies from other employees (see `priorityDuplicates.ts`).
  * Re-planned from a fresh read right before writing, since the preview may be
- * minutes old. Answers first: both halves are idempotent, so a failure is
- * resumed by running it again.
+ * minutes old — of the held stores and the folders the preview found copies in
+ * (`scan`), or of everything without one. Answers first: both halves are
+ * idempotent, so a failure is resumed by running it again.
  */
 export async function applyPriorityDuplicates(
   directoryHandle: DirectoryHandleLike,
   priority: UserPriority,
-  actor: string
+  actor: string,
+  options: { scan?: DuplicateScan; onProgress?: OnDuplicateProgress } = {}
 ): Promise<DuplicateResult> {
-  const plan = await planFresh(directoryHandle, priority, actor);
-  await writeCopies(directoryHandle, plan);
-  await writePulls(directoryHandle, plan, actor, priority.fileName);
-  if (plan.copy.length + plan.pull.length > 0) {
+  const { scan, onProgress } = options;
+  const { targets, folders } = await heldTargets(directoryHandle, priority, actor);
+  const toRead = scan ? [...new Set([...folders, ...scan.plan.found.map((f) => f.folder)])] : await allFolders(directoryHandle);
+  const plan = await planOver(directoryHandle, targets, targets.length === 0 ? [] : await readStores(directoryHandle, toRead, onProgress));
+  const total = plan.copy.length + plan.pull.length;
+  let done = 0;
+  onProgress?.({ phase: "write", done, total });
+  await writeCopies(directoryHandle, plan, () => onProgress?.({ phase: "write", done: ++done, total }));
+  await writePulls(directoryHandle, plan, actor, priority.fileName, (count) => onProgress?.({ phase: "write", done: (done += count), total }));
+  if (total > 0) {
     void appendWorkspaceAction(directoryHandle, {
       actor,
       actorRole: "admin",

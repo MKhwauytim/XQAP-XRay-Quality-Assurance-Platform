@@ -2,8 +2,9 @@ import type { ManagedLoginUser } from "../../auth/userManagement";
 import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog";
 import type { Labels } from "../../data/labels/labelsStore";
 import { useLabels } from "../../data/labels/useLabels";
-import type { DuplicateScan } from "../../data/priorityLock/priorityDuplicateActions";
+import type { DuplicateProgress, DuplicateScan } from "../../data/priorityLock/priorityDuplicateActions";
 import type { DuplicateSkipReason } from "../../data/priorityLock/priorityDuplicates";
+import { progressText } from "./progressText";
 import "./PriorityDuplicatesDialog.css";
 
 type Props = {
@@ -11,6 +12,7 @@ type Props = {
   fileName: string;
   users: readonly ManagedLoginUser[];
   busy: boolean;
+  progress: DuplicateProgress | null;
   error: string | null;
   onConfirm: () => void;
   onCancel: () => void;
@@ -28,7 +30,7 @@ function skipText(L: Labels, reason: DuplicateSkipReason): string {
  * cases also are, how many are answered there, and what will happen — which
  * results are carried over and whose cases are taken.
  */
-export function PriorityDuplicatesDialog({ scan, fileName, users, busy, error, onConfirm, onCancel }: Props) {
+export function PriorityDuplicatesDialog({ scan, fileName, users, busy, progress, error, onConfirm, onCancel }: Props) {
   const L = useLabels();
   const { summary, folderLabels } = scan;
   const nameOf = (username: string) => users.find((u) => u.username === username)?.displayName || username;
@@ -53,7 +55,7 @@ export function PriorityDuplicatesDialog({ scan, fileName, users, busy, error, o
       </ul>
       <p><strong>{L.priority_duplicates_will}</strong></p>
       <ul>{actions.length > 0 ? actions.map((text) => <li key={text}>{text}</li>) : <li>{L.priority_duplicates_nothing}</li>}</ul>
-      {busy && <p role="status">{L.priority_duplicates_checking}</p>}
+      {busy && <p role="status" className="priority-duplicates-progress">{progressText(L, progress)}</p>}
       {error && <p role="alert" className="priority-duplicates-error">{error}</p>}
     </div>
   );
@@ -62,7 +64,7 @@ export function PriorityDuplicatesDialog({ scan, fileName, users, busy, error, o
       open
       title={L.priority_duplicates_title}
       message={message}
-      confirmLabel={L.priority_duplicates_confirm}
+      confirmLabel={busy ? L.priority_duplicates_running : L.priority_duplicates_confirm}
       cancelLabel={L.priority_duplicates_later}
       onConfirm={() => { if (!busy) onConfirm(); }}
       onCancel={() => { if (!busy) onCancel(); }}

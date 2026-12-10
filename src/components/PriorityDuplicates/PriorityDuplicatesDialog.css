@@ -10,3 +10,8 @@
 .priority-duplicates-error {
   color: var(--c-danger-text);
 }
+
+.priority-duplicates-progress {
+  font-weight: 700;
+  color: var(--c-navy);
+}

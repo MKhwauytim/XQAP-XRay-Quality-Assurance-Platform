@@ -49,6 +49,14 @@ describe("parseUserPriority", () => {
     expect(parseUserPriority({ ...PRIORITY, links: [] })).toEqual(PRIORITY);
   });
 
+  it("reads the last duplicates review and its counts", () => {
+    const reviewed = { ...PRIORITY, duplicatesCheckedAt: "2026-12-10T10:00:00Z", duplicatesResult: { copied: 2, pulled: 5, skipped: 1 } };
+    expect(parseUserPriority(reviewed)).toEqual(reviewed);
+    expect(parseUserPriority({ ...PRIORITY, duplicatesResult: { copied: "x", pulled: -1 } })).toEqual({
+      ...PRIORITY, duplicatesResult: { copied: 0, pulled: 0, skipped: 0 },
+    });
+  });
+
   it("is undefined without an import id", () => {
     expect(parseUserPriority(null)).toBeUndefined();
     expect(parseUserPriority({ fileName: "x" })).toBeUndefined();

@@ -225,6 +225,18 @@
   color: var(--c-surface);
 }
 
+.ew-adhoc-import-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: 13px;
+  color: var(--c-ink-2);
+}
+
+.ew-adhoc-import-picker select {
+  max-width: 260px;
+}
+
 /* Zero rows for the ACTIVE chip. DataTable's own "no results" row only fires
    when it has rows and the column filters emptied them, so a chip that filters
    everything out would otherwise leave a bare header with no explanation. */

@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import type { AdhocDistributionEntry } from "../../../../../../data/adhocImport/adhocImportEmployeeView";
 import type { DistributionEntry } from "../../../../../../data/distribution/distributionTypes";
 import { toEmployeeMirrorRowStub, type PreparedPopulationRow } from "../../../../../../data/population/populationTypes";
-import { countCaseFilters, countStudyFilters, filterCases, matchesCaseFilter, CASE_FILTERS } from "./caseFilter";
+import { adhocImportOptions, countCaseFilters, countStudyFilters, filterCases, filterCasesByImport, matchesCaseFilter, CASE_FILTERS } from "./caseFilter";
 
 function makeRow(xrayImageId: string, targetedByRiskEngine: string | null): PreparedPopulationRow {
   return {
@@ -163,5 +163,25 @@ describe("countStudyFilters", () => {
     const untouched = entry("C", null, "adh-1");
     const studied = (e: DistributionEntry) => e.status === "completed" || e.xrayImageId === "B";
     expect(countStudyFilters([done, answered, untouched], studied)).toEqual({ all: 3, studied: 2, unstudied: 1 });
+  });
+});
+
+describe("picking one exceptional file (owner, 2026-12-10)", () => {
+  const month = { xrayImageId: "M1", assignedTo: "emp", status: "pending" } as unknown as DistributionEntry;
+  const adhoc = (id: string, importId: string, fileName: string) =>
+    ({ xrayImageId: id, assignedTo: "emp", status: "pending", adhocImportId: importId, adhocFileName: fileName }) as unknown as AdhocDistributionEntry;
+  const entries: DistributionEntry[] = [month, adhoc("A1", "adh-1", "iso.xlsx"), adhoc("A2", "adh-1", "iso.xlsx"), adhoc("B1", "adh-2", "old.xlsx")];
+
+  it("lists every file in the queue with its count, largest first", () => {
+    expect(adhocImportOptions(entries)).toEqual([
+      { importId: "adh-1", fileName: "iso.xlsx", count: 2 },
+      { importId: "adh-2", fileName: "old.xlsx", count: 1 },
+    ]);
+  });
+
+  it("narrows only the exceptional bucket, and every file is the default", () => {
+    expect(filterCasesByImport(entries, "adhoc", "adh-1").map((e) => e.xrayImageId)).toEqual(["A1", "A2"]);
+    expect(filterCasesByImport(entries, "adhoc", "").map((e) => e.xrayImageId)).toEqual(["A1", "A2", "B1"]);
+    expect(filterCasesByImport(entries, "all", "adh-1")).toHaveLength(4);
   });
 });

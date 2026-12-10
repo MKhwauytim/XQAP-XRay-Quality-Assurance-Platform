@@ -2,10 +2,16 @@ import { useEffect, useState } from "react";
 import type { UserPriority } from "../../auth/authTypes";
 import { readUserManagementState, subscribeToUserManagementChanges } from "../../auth/userManagement";
 import { useLabels } from "../../data/labels/useLabels";
-import { scanPriorityDuplicates, type DuplicateScan } from "../../data/priorityLock/priorityDuplicateActions";
+import {
+  scanPriorityDuplicates,
+  type DuplicateProgress,
+  type DuplicateResult,
+  type DuplicateScan,
+} from "../../data/priorityLock/priorityDuplicateActions";
 import { setPriorityReviewed } from "../../data/priorityLock/priorityLockActions";
 import type { DirectoryHandleLike } from "../../data/storage/fileSystemAccess";
 import { logError } from "../../data/storage/errorLogger";
+import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog";
 import { PriorityDuplicatesDialog } from "./PriorityDuplicatesDialog";
 
 type Props = { directoryHandle: DirectoryHandleLike; actor: string };
@@ -32,6 +38,8 @@ export function PriorityDuplicatesPrompt({ directoryHandle, actor }: Props) {
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
   const [shown, setShown] = useState<{ key: string; scan: DuplicateScan } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<DuplicateProgress | null>(null);
+  const [done, setDone] = useState<DuplicateResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => subscribeToUserManagementChanges(() => setUsers(readUserManagementState().users)), []);
 
@@ -57,6 +65,22 @@ export function PriorityDuplicatesPrompt({ directoryHandle, actor }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingKey, directoryHandle, actor]);
 
+  if (done) {
+    return (
+      <ConfirmDialog
+        open
+        hideConfirm
+        title={L.priority_duplicates_result_title}
+        message={L.priority_duplicates_done
+          .replace("{copied}", String(done.copied))
+          .replace("{pulled}", String(done.pulled))
+          .replace("{skipped}", String(done.skipped))}
+        cancelLabel={L.priority_duplicates_close}
+        onConfirm={() => setDone(null)}
+        onCancel={() => setDone(null)}
+      />
+    );
+  }
   if (!shown || !pending || shown.key !== pendingKey) return null;
 
   async function confirm(): Promise<void> {
@@ -64,13 +88,18 @@ export function PriorityDuplicatesPrompt({ directoryHandle, actor }: Props) {
     setBusy(true);
     setError(null);
     try {
-      await setPriorityReviewed(directoryHandle, pending.usernames, pending.priority, actor, true);
+      const { result } = await setPriorityReviewed(directoryHandle, pending.usernames, pending.priority, actor, true, {
+        scan: shown?.scan,
+        onProgress: setProgress,
+      });
       setShown(null);
+      setDone(result);
     } catch (cause) {
       logError("priorityDuplicates:apply", cause);
       setError(L.priority_duplicates_failed.replace("{error}", cause instanceof Error ? cause.message : String(cause)));
     } finally {
       setBusy(false);
+      setProgress(null);
     }
   }
 
@@ -80,6 +109,7 @@ export function PriorityDuplicatesPrompt({ directoryHandle, actor }: Props) {
       fileName={pending.priority.fileName || pending.priority.importId}
       users={users}
       busy={busy}
+      progress={progress}
       error={error}
       onConfirm={() => void confirm()}
       onCancel={() => {

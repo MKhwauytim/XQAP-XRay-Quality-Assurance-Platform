@@ -42,7 +42,7 @@ describe("PriorityDuplicatesPrompt", () => {
   beforeEach(() => {
     saved = readUserManagementState();
     scan.mockReset().mockResolvedValue(SCAN);
-    reviewed.mockReset().mockResolvedValue({ count: 1, result: null });
+    reviewed.mockReset().mockResolvedValue({ count: 1, result: { links: [], copied: 1, pulled: 1, skipped: 0 } });
   });
   afterEach(() => {
     cleanup();
@@ -57,7 +57,13 @@ describe("PriorityDuplicatesPrompt", () => {
     expect(screen.getByText(/عكس النتيجة على 1 حالة/)).toBeTruthy();
     expect(reviewed).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "تنفيذ" }));
-    await waitFor(() => expect(reviewed).toHaveBeenCalledWith(root, ["emp"], PRIORITY, "admin", true));
+    await waitFor(() =>
+      expect(reviewed).toHaveBeenCalledWith(root, ["emp"], PRIORITY, "admin", true, expect.objectContaining({ scan: SCAN }))
+    );
+    // The admin is told what happened, instead of the dialog just vanishing.
+    expect(await screen.findByText(/عُكست نتيجة 1 حالة مُجابة سابقاً، وسُحبت 1 حالة/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "إغلاق" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("writes nothing when the admin says later", async () => {

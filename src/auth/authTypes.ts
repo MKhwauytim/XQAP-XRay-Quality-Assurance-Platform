@@ -31,6 +31,8 @@ export type UserPriority = {
   links?: PriorityLink[];
   /** When an admin settled (or found no) copies of these cases elsewhere. Absent: not yet reviewed. */
   duplicatesCheckedAt?: string;
+  /** What that review did, so the admin can see it afterwards. */
+  duplicatesResult?: { copied: number; pulled: number; skipped: number };
 };
 
 export type LoginUser = {

@@ -20,7 +20,8 @@ export type PriorityProgress = { total: number; done: number };
 /** A `priority` read from disk, or undefined when absent or malformed. */
 export function parseUserPriority(value: unknown): UserPriority | undefined {
   if (typeof value !== "object" || value === null) return undefined;
-  const { importId, fileName, setBy, setAt, cases, links, duplicatesCheckedAt } = value as Record<string, unknown>;
+  const { importId, fileName, setBy, setAt, cases, links, duplicatesCheckedAt, duplicatesResult } = value as Record<string, unknown>;
+  const result = parseDuplicatesResult(duplicatesResult);
   if (typeof importId !== "string" || importId === "") return undefined;
   const parsedLinks = Array.isArray(links) ? links.filter(isPriorityLink) : [];
   return {
@@ -31,7 +32,15 @@ export function parseUserPriority(value: unknown): UserPriority | undefined {
     cases: Array.isArray(cases) ? cases.filter((key): key is string => typeof key === "string") : [],
     ...(parsedLinks.length > 0 ? { links: parsedLinks } : {}),
     ...(typeof duplicatesCheckedAt === "string" && duplicatesCheckedAt !== "" ? { duplicatesCheckedAt } : {}),
+    ...(result ? { duplicatesResult: result } : {}),
   };
+}
+
+function parseDuplicatesResult(value: unknown): UserPriority["duplicatesResult"] {
+  if (typeof value !== "object" || value === null) return undefined;
+  const { copied, pulled, skipped } = value as Record<string, unknown>;
+  const count = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : 0);
+  return { copied: count(copied), pulled: count(pulled), skipped: count(skipped) };
 }
 
 function isPriorityLink(value: unknown): value is PriorityLink {

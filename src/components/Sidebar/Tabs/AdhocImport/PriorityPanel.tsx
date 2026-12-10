@@ -2,11 +2,17 @@ import { useEffect, useState } from "react";
 import type { UserPriority } from "../../../../auth/authTypes";
 import { readUserManagementState, subscribeToUserManagementChanges } from "../../../../auth/userManagement";
 import { PriorityDuplicatesDialog } from "../../../PriorityDuplicates/PriorityDuplicatesDialog";
+import { progressText } from "../../../PriorityDuplicates/progressText";
 import type { AdhocRecord } from "../../../../data/adhocImport/adhocImportModel";
 import { fileCaseScope, loadPreviouslyAttachedCases, type FileCaseScope } from "../../../../data/adhocImport/adhocPriorImports";
 import type { Labels } from "../../../../data/labels/labelsStore";
 import { useLabels } from "../../../../data/labels/useLabels";
-import { scanPriorityDuplicates, type DuplicateResult, type DuplicateScan } from "../../../../data/priorityLock/priorityDuplicateActions";
+import {
+  scanPriorityDuplicates,
+  type DuplicateProgress,
+  type DuplicateResult,
+  type DuplicateScan,
+} from "../../../../data/priorityLock/priorityDuplicateActions";
 import { applyPriorityToUsers, setPriorityReviewed } from "../../../../data/priorityLock/priorityLockActions";
 import type { DirectoryHandleLike } from "../../../../data/storage/fileSystemAccess";
 import { logError } from "../../../../data/storage/errorLogger";
@@ -20,6 +26,18 @@ type Props = {
 type Preview = { priority: UserPriority; assignees: string[]; scan: DuplicateScan };
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** The held file's last duplicates review, for following up after the dialog is gone. */
+function reviewText(L: Labels, priority: UserPriority | undefined): string | null {
+  if (!priority) return null;
+  if (!priority.duplicatesCheckedAt) return L.priority_duplicates_not_reviewed;
+  const result = priority.duplicatesResult ?? { copied: 0, pulled: 0, skipped: 0 };
+  return L.priority_duplicates_last_review
+    .replace("{date}", new Date(priority.duplicatesCheckedAt).toLocaleString("ar-SA"))
+    .replace("{copied}", String(result.copied))
+    .replace("{pulled}", String(result.pulled))
+    .replace("{skipped}", String(result.skipped));
+}
 
 function setDoneText(L: Labels, count: number, result: DuplicateResult | null): string {
   const set = L.priority_set_done.replace("{count}", String(count));
@@ -48,6 +66,7 @@ export function PriorityPanel({ directoryHandle, record, operator }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [progress, setProgress] = useState<DuplicateProgress | null>(null);
   useEffect(() => subscribeToUserManagementChanges(() => setUsers(readUserManagementState().users)), []);
 
   useEffect(() => {
@@ -83,7 +102,7 @@ export function PriorityPanel({ directoryHandle, record, operator }: Props) {
     if (!current) return;
     const priority = { importId: record.importId, fileName: record.fileName, setBy: operator, setAt: new Date().toISOString(), cases: current.cases };
     setNotice(L.priority_duplicates_checking);
-    const scan = await scanPriorityDuplicates(directoryHandle, priority, operator);
+    const scan = await scanPriorityDuplicates(directoryHandle, priority, operator, (p) => setNotice(progressText(L, p)));
     if (scan.summary.cases > 0) {
       setNotice(null);
       setPreviewError(null);
@@ -99,7 +118,10 @@ export function PriorityPanel({ directoryHandle, record, operator }: Props) {
     setBusy(true);
     setPreviewError(null);
     try {
-      const { count, result } = await setPriorityReviewed(directoryHandle, preview.assignees, preview.priority, operator, true);
+      const { count, result } = await setPriorityReviewed(directoryHandle, preview.assignees, preview.priority, operator, true, {
+        scan: preview.scan,
+        onProgress: setProgress,
+      });
       setPreview(null);
       setNotice(setDoneText(L, count, result));
     } catch (error) {
@@ -107,8 +129,11 @@ export function PriorityPanel({ directoryHandle, record, operator }: Props) {
       setPreviewError(L.priority_duplicates_failed.replace("{error}", errorText(error)));
     } finally {
       setBusy(false);
+      setProgress(null);
     }
   }
+
+  const lastReview = reviewText(L, heldHere[0]?.priority);
 
   return (
     <section className="adhoc-priority-panel" dir="rtl">
@@ -132,6 +157,7 @@ export function PriorityPanel({ directoryHandle, record, operator }: Props) {
           </div>
         </>
       )}
+      {lastReview && <p className="adhoc-priority-review">{lastReview}</p>}
       {notice && <p role="status">{notice}</p>}
       {preview && (
         <PriorityDuplicatesDialog
@@ -139,6 +165,7 @@ export function PriorityPanel({ directoryHandle, record, operator }: Props) {
           fileName={record.fileName}
           users={users}
           busy={busy}
+          progress={progress}
           error={previewError}
           onConfirm={() => void approve()}
           onCancel={() => setPreview(null)}
