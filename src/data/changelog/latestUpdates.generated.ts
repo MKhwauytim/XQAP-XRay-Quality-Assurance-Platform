@@ -5,6 +5,13 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v167.2",
+    "date": "2026-12-10",
+    "bucket": "feature",
+    "scope": "adhoc-import",
+    "title": "pick an isolated import from the month selector, and an import-file column"
+  },
+  {
     "version": "v167.1",
     "date": "2026-12-10",
     "bucket": "fix",
@@ -66,12 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "enhancement",
     "scope": "adhoc-import",
     "title": "rows without L1/L2 results are accepted, and a re-import adds only cases not yet attached for the period"
-  },
-  {
-    "version": "v164.12",
-    "date": "2026-12-08",
-    "bucket": "fix",
-    "scope": "workspace",
-    "title": "a column the admin turns on in مساحة العمل now reaches every employee"
   }
 ];
