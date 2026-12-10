@@ -43,6 +43,12 @@ describe("parseUserPriority", () => {
     expect(parseUserPriority({ ...PRIORITY, cases: ["adh-day1::XR-1", 7] })).toEqual({ ...PRIORITY, cases: ["adh-day1::XR-1"] });
   });
 
+  it("keeps well-formed duplicate links and drops the rest", () => {
+    const link = { assignee: "emp", caseKey: "adh-day1::XR-1", folder: "5-May-2026", xrayImageId: "XR-1" };
+    expect(parseUserPriority({ ...PRIORITY, links: [link, { ...link, folder: "" }, "x"] })).toEqual({ ...PRIORITY, links: [link] });
+    expect(parseUserPriority({ ...PRIORITY, links: [] })).toEqual(PRIORITY);
+  });
+
   it("is undefined without an import id", () => {
     expect(parseUserPriority(null)).toBeUndefined();
     expect(parseUserPriority({ fileName: "x" })).toBeUndefined();

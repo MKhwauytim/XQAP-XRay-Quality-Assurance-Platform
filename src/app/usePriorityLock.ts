@@ -19,7 +19,8 @@ function currentPriority(username: string, role: string): UserPriority | null {
 }
 
 function holdKey(priority: UserPriority | null): string | null {
-  return priority ? `${priority.importId}@${priority.setAt}` : null;
+  // The duplicates review adds links the employee's session must pick up.
+  return priority ? `${priority.importId}@${priority.setAt}@${priority.duplicatesCheckedAt ?? ""}` : null;
 }
 
 /**
@@ -55,7 +56,7 @@ export function usePriorityLock(
   useEffect(() => {
     if (priority === null || key === null || !directoryHandle || !workspaceReady) return;
     let live = true;
-    loadPriorityProgress(directoryHandle, username, priority)
+    loadPriorityProgress(directoryHandle, username, priority, { reflect: true })
       .then((value) => { if (live) setProgress({ key, value }); })
       .catch((error: unknown) => logError("priorityLock:load", error));
     return () => { live = false; };

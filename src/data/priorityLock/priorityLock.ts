@@ -9,7 +9,7 @@
  * A «لا يوجد صورة» submission counts as done: otherwise a case with no image
  * would hold the employee forever.
  */
-import type { UserPriority } from "../../auth/authTypes";
+import type { PriorityLink, UserPriority } from "../../auth/authTypes";
 import type { ManagedLoginUser } from "../../auth/userManagement";
 import type { ItemAnswer } from "../answers/answerTypes";
 import type { DistributionEntry } from "../distribution/distributionTypes";
@@ -20,15 +20,24 @@ export type PriorityProgress = { total: number; done: number };
 /** A `priority` read from disk, or undefined when absent or malformed. */
 export function parseUserPriority(value: unknown): UserPriority | undefined {
   if (typeof value !== "object" || value === null) return undefined;
-  const { importId, fileName, setBy, setAt, cases } = value as Record<string, unknown>;
+  const { importId, fileName, setBy, setAt, cases, links, duplicatesCheckedAt } = value as Record<string, unknown>;
   if (typeof importId !== "string" || importId === "") return undefined;
+  const parsedLinks = Array.isArray(links) ? links.filter(isPriorityLink) : [];
   return {
     importId,
     fileName: typeof fileName === "string" ? fileName : "",
     setBy: typeof setBy === "string" ? setBy : "",
     setAt: typeof setAt === "string" ? setAt : "",
     cases: Array.isArray(cases) ? cases.filter((key): key is string => typeof key === "string") : [],
+    ...(parsedLinks.length > 0 ? { links: parsedLinks } : {}),
+    ...(typeof duplicatesCheckedAt === "string" && duplicatesCheckedAt !== "" ? { duplicatesCheckedAt } : {}),
   };
+}
+
+function isPriorityLink(value: unknown): value is PriorityLink {
+  if (typeof value !== "object" || value === null) return false;
+  const link = value as Record<string, unknown>;
+  return ["assignee", "caseKey", "folder", "xrayImageId"].every((key) => typeof link[key] === "string" && link[key] !== "");
 }
 
 /** The `priority` key for a user object: present only when set, so an ordinary account stays byte-identical. */

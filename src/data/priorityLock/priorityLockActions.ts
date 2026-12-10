@@ -3,6 +3,7 @@ import { readUserManagementState, writeUserManagementState } from "../../auth/us
 import type { DirectoryHandleLike } from "../storage/fileSystemAccess";
 import { syncUserManagementToDisk } from "../workspace/userSync";
 import { withPriority } from "./priorityLock";
+import { applyPriorityDuplicates, type DuplicateResult } from "./priorityDuplicateActions";
 
 /**
  * Sets (or, with null, clears) «أولوية قصوى» on the named accounts and saves the
@@ -24,4 +25,24 @@ export async function applyPriorityToUsers(
   await syncUserManagementToDisk(directoryHandle, next, actor);
   writeUserManagementState(next);
   return targets.size;
+}
+
+/**
+ * Settles the held cases' copies elsewhere (after the admin saw the preview)
+ * and saves the hold on `usernames` with the links, marked reviewed. With
+ * `settle: false` it only marks the hold reviewed: nothing was found.
+ */
+export async function setPriorityReviewed(
+  directoryHandle: DirectoryHandleLike,
+  usernames: readonly string[],
+  priority: UserPriority,
+  actor: string,
+  settle: boolean
+): Promise<{ count: number; result: DuplicateResult | null }> {
+  const result = settle ? await applyPriorityDuplicates(directoryHandle, priority, actor) : null;
+  const { links: _old, ...rest } = priority;
+  void _old;
+  const links = result?.links ?? [];
+  const next: UserPriority = { ...rest, ...(links.length > 0 ? { links } : {}), duplicatesCheckedAt: new Date().toISOString() };
+  return { count: await applyPriorityToUsers(directoryHandle, usernames, next, actor), result };
 }

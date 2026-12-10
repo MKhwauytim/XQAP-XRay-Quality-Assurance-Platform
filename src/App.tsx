@@ -56,6 +56,7 @@ import { usePriorityLock } from "./app/usePriorityLock";
 import { restrictToPriorityQueue } from "./app/priorityTabs";
 import { PriorityLockContext } from "./data/priorityLock/PriorityLockContext";
 import { PriorityBanner } from "./components/PriorityBanner/PriorityBanner";
+import { PriorityDuplicatesPrompt } from "./components/PriorityDuplicates/PriorityDuplicatesPrompt";
 
 import "./App.css";
 
@@ -509,6 +510,9 @@ export function AppContent({ session }: AppContentProps) {
           <span>{labels.app_mobile_nav_label}</span>
         </button>
         {priorityLock.kind !== "none" && <PriorityBanner state={priorityLock} />}
+        {directoryHandle && session.role === "admin" && session.mode !== "demo" && workspaceStatus === "ready" && (
+          <PriorityDuplicatesPrompt directoryHandle={directoryHandle} actor={session.username} />
+        )}
         {allowedTabs.length === 0 && <NoAvailableTabs role={session.role} />}
         {/* Post-login checklist overlay: covers only the tab-content area (not
             the sidebar/toolbar chrome above/around it) while the landing tab's
