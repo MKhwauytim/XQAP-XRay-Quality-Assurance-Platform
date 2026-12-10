@@ -64,7 +64,7 @@ const userManagementMock = vi.hoisted(() => ({
 
 vi.mock("./auth/userManagement", () => ({
   hasRolePermission: () => true, // page-level "view" is granted for every sub-tab in this test.
-  readUserManagementState: () => ({ permissions: [], featurePermissions: userManagementMock.featurePermissions }),
+  readUserManagementState: () => ({ permissions: [], featurePermissions: userManagementMock.featurePermissions, users: [] }),
   roleCeilingFor: () => undefined,
   subscribeToUserManagementChanges: () => () => {},
   hasFeature: (featurePermissions: FeaturePermission[], role: AuthRole, featureId: string) =>

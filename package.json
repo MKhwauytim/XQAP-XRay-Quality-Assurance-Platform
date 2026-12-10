@@ -1,7 +1,7 @@
 {
   "name": "x-ray-quality-app",
   "private": true,
-  "version": "164.14.0",
+  "version": "167.2.0",
   "type": "module",
   "engines": {
     "node": ">=22 <23"

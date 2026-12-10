@@ -93,6 +93,32 @@ export function countCaseFilters(entries: readonly DistributionEntry[]): CaseFil
   return counts;
 }
 
+/** One exceptional file in the queue, for the «حالات استثنائية» file picker. */
+export type AdhocImportOption = { importId: string; fileName: string; count: number };
+
+/** Every exceptional file among `entries`, largest first. */
+export function adhocImportOptions(entries: readonly DistributionEntry[]): AdhocImportOption[] {
+  const byId = new Map<string, AdhocImportOption>();
+  for (const entry of entries) {
+    if (!isAdhocEntry(entry)) continue;
+    const option = byId.get(entry.adhocImportId) ?? { importId: entry.adhocImportId, fileName: entry.adhocFileName || entry.adhocImportId, count: 0 };
+    option.count += 1;
+    byId.set(entry.adhocImportId, option);
+  }
+  return [...byId.values()].sort((a, b) => b.count - a.count || a.fileName.localeCompare(b.fileName));
+}
+
+/**
+ * The case bucket, narrowed to one exceptional file (owner, 2026-12-10: an
+ * isolated import is not a month, so it could not be picked out of a queue).
+ * `importId` "" is every file; a file only narrows the «حالات استثنائية» bucket.
+ */
+export function filterCasesByImport<T extends DistributionEntry>(entries: T[], filter: CaseFilter, importId: string): T[] {
+  const cases = filterCases(entries, filter);
+  if (filter !== "adhoc" || importId === "") return cases;
+  return cases.filter((entry) => isAdhocEntry(entry) && entry.adhocImportId === importId);
+}
+
 /**
  * «تم فحصها / لم تُفحص» (owner, 2026-11-01). Studied = the entry is completed
  * or its assignee submitted an answer (a no-image «معلق» submission included);
@@ -114,6 +140,10 @@ export function countStudyFilters(
 export type CaseFilterState = {
   value: CaseFilter;
   setValue: (next: CaseFilter) => void;
+  /** One exceptional file ("" = all), within «حالات استثنائية». */
+  importId: string;
+  setImportId: (next: string) => void;
+  importOptions: AdhocImportOption[];
   /** The CertScan chip (C2). Composes with the case chip: applied AFTER it. */
   certScan: CertScanFilter;
   setCertScan: (next: CertScanFilter) => void;
@@ -143,10 +173,14 @@ export function useCaseFilter(
   isStudied: (entry: DistributionEntry) => boolean = (entry) => entry.status === "completed"
 ): CaseFilterState {
   const [value, setValue] = useState<CaseFilter>("all");
+  const [importId, setImportId] = useState("");
   const [certScan, setCertScan] = useState<CertScanFilter>("any");
   const [study, setStudy] = useState<StudyFilter>("all");
   const counts = useMemo(() => countCaseFilters(scopedEntries), [scopedEntries]);
-  const caseEntries = useMemo(() => filterCases(scopedEntries, value), [scopedEntries, value]);
+  const importOptions = useMemo(() => adhocImportOptions(scopedEntries), [scopedEntries]);
+  // A file that left the queue (month switch, refresh) must not leave it empty.
+  const activeImport = importOptions.some((o) => o.importId === importId) ? importId : "";
+  const caseEntries = useMemo(() => filterCasesByImport(scopedEntries, value, activeImport), [scopedEntries, value, activeImport]);
   const certScanCounts = useMemo(() => countCertScanFilters(caseEntries), [caseEntries]);
   const certEntries = useMemo(() => filterByCertScan(caseEntries, certScan), [caseEntries, certScan]);
   const studyCounts = useMemo(() => countStudyFilters(certEntries, isStudied), [certEntries, isStudied]);
@@ -154,5 +188,8 @@ export function useCaseFilter(
     () => (study === "all" ? certEntries : certEntries.filter((entry) => isStudied(entry) === (study === "studied"))),
     [certEntries, study, isStudied]
   );
-  return { value, setValue, certScan, setCertScan, entries, counts, certScanCounts, study, setStudy, studyCounts };
+  return {
+    value, setValue, importId: activeImport, setImportId, importOptions,
+    certScan, setCertScan, entries, counts, certScanCounts, study, setStudy, studyCounts,
+  };
 }

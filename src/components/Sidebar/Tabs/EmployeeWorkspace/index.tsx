@@ -1,4 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
+import { useHeldPriority } from "../../../../data/priorityLock/PriorityLockContext";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LayoutDashboard } from "lucide-react";
 import type { SidebarTabModule } from "../tabTypes";
@@ -146,11 +147,16 @@ export default function EmployeeWorkspaceTab() {
   const canViewXrayResults = canAccessTab("ew/xray-results");
   const canViewInspectionForm = canAccessTab("ew/inspection-form");
 
+  // «أولوية قصوى»: the case queue is the only sub-tab a held employee may open,
+  // whichever one the rail or a remembered selection asked for.
+  const held = useHeldPriority() !== null;
+  const shownSubTab: WorkspaceSubTab = held ? SUB_TAB_XRAY_REFERRALS : activeSubTab;
+
   const activeAllowed =
-    (activeSubTab === SUB_TAB_XRAY_REFERRALS && canViewXrayReferrals) ||
-    (activeSubTab === SUB_TAB_REFERRAL_APPROVAL && canViewReferralApproval) ||
-    (activeSubTab === SUB_TAB_XRAY_RESULTS && canViewXrayResults) ||
-    (activeSubTab === SUB_TAB_INSPECTION_FORM && canViewInspectionForm);
+    (shownSubTab === SUB_TAB_XRAY_REFERRALS && canViewXrayReferrals) ||
+    (shownSubTab === SUB_TAB_REFERRAL_APPROVAL && canViewReferralApproval) ||
+    (shownSubTab === SUB_TAB_XRAY_RESULTS && canViewXrayResults) ||
+    (shownSubTab === SUB_TAB_INSPECTION_FORM && canViewInspectionForm);
 
   // Permission-aware landing sub-tab. `activeSubTab` still *initializes* to
   // XrayReferrals; this only corrects the landing for a role that cannot view
@@ -196,17 +202,17 @@ export default function EmployeeWorkspaceTab() {
 
   return (
     <>
-      {visitedSubTabs.has(SUB_TAB_XRAY_REFERRALS) && canViewXrayReferrals && (
-        <div hidden={activeSubTab !== SUB_TAB_XRAY_REFERRALS}>{xrayReferralsElement}</div>
+      {(held || visitedSubTabs.has(SUB_TAB_XRAY_REFERRALS)) && canViewXrayReferrals && (
+        <div hidden={shownSubTab !== SUB_TAB_XRAY_REFERRALS}>{xrayReferralsElement}</div>
       )}
-      {visitedSubTabs.has(SUB_TAB_REFERRAL_APPROVAL) && canViewReferralApproval && (
-        <div hidden={activeSubTab !== SUB_TAB_REFERRAL_APPROVAL}>{referralApprovalElement}</div>
+      {!held && visitedSubTabs.has(SUB_TAB_REFERRAL_APPROVAL) && canViewReferralApproval && (
+        <div hidden={shownSubTab !== SUB_TAB_REFERRAL_APPROVAL}>{referralApprovalElement}</div>
       )}
-      {visitedSubTabs.has(SUB_TAB_XRAY_RESULTS) && canViewXrayResults && (
-        <div hidden={activeSubTab !== SUB_TAB_XRAY_RESULTS}>{xrayResultsElement}</div>
+      {!held && visitedSubTabs.has(SUB_TAB_XRAY_RESULTS) && canViewXrayResults && (
+        <div hidden={shownSubTab !== SUB_TAB_XRAY_RESULTS}>{xrayResultsElement}</div>
       )}
-      {visitedSubTabs.has(SUB_TAB_INSPECTION_FORM) && canViewInspectionForm && (
-        <div hidden={activeSubTab !== SUB_TAB_INSPECTION_FORM}>
+      {!held && visitedSubTabs.has(SUB_TAB_INSPECTION_FORM) && canViewInspectionForm && (
+        <div hidden={shownSubTab !== SUB_TAB_INSPECTION_FORM}>
           <Suspense fallback={<LoadingState label={labels.app_tab_loading} />}>
             {inspectionFormElement}
           </Suspense>

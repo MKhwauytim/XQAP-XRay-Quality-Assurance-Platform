@@ -2,15 +2,21 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
 import { GlobalMonthSelector } from "./GlobalMonthSelector";
+import { getAdhocScope, setAdhocScope } from "../../data/month/adhocScope";
 
 const startNewMonthMock = vi.hoisted(() => vi.fn(() => true));
+
+const isolatedImportsMock = vi.hoisted(() => ({ list: [] as { importId: string; fileName: string }[] }));
+vi.mock("./useIsolatedImports", () => ({ useIsolatedImports: () => isolatedImportsMock.list }));
+
+const setSelectedMonthMock = vi.hoisted(() => vi.fn(() => true));
 
 vi.mock("../../data/month/useGlobalMonth", () => ({
   useGlobalMonth: () => ({
     months: [{ month: 5, year: 2026, folderName: "5-may-2026" }],
     selection: { kind: "existing", month: 5, year: 2026, folderName: "5-may-2026" },
     isSelectedMonthClosed: false,
-    setSelectedMonth: () => true,
+    setSelectedMonth: setSelectedMonthMock,
     startNewMonth: startNewMonthMock,
     refreshMonths: async () => {},
     registerMonthChangeGuard: () => () => {},
@@ -31,6 +37,9 @@ vi.mock("../../auth/usePermissions", () => ({
 
 afterEach(() => {
   cleanup();
+  setAdhocScope(null);
+  isolatedImportsMock.list = [];
+  setSelectedMonthMock.mockClear();
   startNewMonthMock.mockClear();
   permissionsMock.state.canMutate = true;
 });
@@ -133,5 +142,32 @@ describe("GlobalMonthSelector — new-month confirm handler-time permission gate
     fireEvent.click(within(dialog).getByText("اختيار"));
 
     expect(startNewMonthMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("GlobalMonthSelector — isolated imports", () => {
+  it("offers isolated imports and picking one scopes without changing the month", () => {
+    isolatedImportsMock.list = [{ importId: "adh-1-iso", fileName: "iso.xlsx" }];
+    render(<GlobalMonthSelector allowCreate={false} />);
+    const select = screen.getByRole("combobox") as HTMLSelectElement;
+    expect(within(select).getByRole("group", { name: "حالات استثنائية معزولة" })).toBeInTheDocument();
+
+    fireEvent.change(select, { target: { value: "adhoc-scope:adh-1-iso" } });
+    expect(getAdhocScope()).toBe("adh-1-iso");
+    expect(setSelectedMonthMock).not.toHaveBeenCalled();
+    expect(screen.getByText(/يُطبَّق على الإحالات والنتائج فقط/)).toBeInTheDocument();
+  });
+
+  it("picking the current month again leaves the import scope", () => {
+    isolatedImportsMock.list = [{ importId: "adh-1-iso", fileName: "iso.xlsx" }];
+    setAdhocScope("adh-1-iso");
+    render(<GlobalMonthSelector allowCreate={false} />);
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "5-may-2026" } });
+    expect(getAdhocScope()).toBeNull();
+  });
+
+  it("shows no import group when there are none", () => {
+    render(<GlobalMonthSelector allowCreate={false} />);
+    expect(screen.queryByRole("group", { name: "حالات استثنائية معزولة" })).toBeNull();
   });
 });

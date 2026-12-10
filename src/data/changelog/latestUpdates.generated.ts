@@ -5,6 +5,62 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v167.2",
+    "date": "2026-12-10",
+    "bucket": "feature",
+    "scope": "adhoc-import",
+    "title": "pick an isolated import from the month selector, and an import-file column"
+  },
+  {
+    "version": "v167.1",
+    "date": "2026-12-10",
+    "bucket": "fix",
+    "scope": "priority-lock",
+    "title": "the duplicates run shows its progress and result, re-reads only where copies are, and the queue can pick out one exceptional file"
+  },
+  {
+    "version": "v167.0",
+    "date": "2026-12-10",
+    "bucket": "feature",
+    "scope": "priority-lock",
+    "title": "the same x-ray in a held file and in another month or import is inspected once"
+  },
+  {
+    "version": "v166.2",
+    "date": "2026-12-09",
+    "bucket": "fix",
+    "scope": "priority-lock",
+    "title": "a failed share read no longer releases a held employee; replacement requests count as done; the admin's view changes only after the roster is saved; the priority panel never saves a stale case list"
+  },
+  {
+    "version": "v166.1",
+    "date": "2026-12-09",
+    "bucket": "enhancement",
+    "scope": "build",
+    "title": "remove the bundle-size limit — check:bundle-size and the PR report now only show the size"
+  },
+  {
+    "version": "v166.0",
+    "date": "2026-12-09",
+    "bucket": "feature",
+    "scope": "priority-lock",
+    "title": "«أولوية قصوى» holds an employee to one exceptional file's cases until each has a result; admin sets it from the import and returns the account to «نشط»"
+  },
+  {
+    "version": "v165.1",
+    "date": "2026-12-09",
+    "bucket": "fix",
+    "scope": "adhoc-import",
+    "title": "dash placeholders count as empty so re-uploads fill them; the save result and fill plan show beside the save button"
+  },
+  {
+    "version": "v165.0",
+    "date": "2026-12-09",
+    "bucket": "feature",
+    "scope": "adhoc-import",
+    "title": "re-importing to the same month fills blank fields of already-attached cases; employee queue gains an «المنافيست» column"
+  },
+  {
     "version": "v164.14",
     "date": "2026-12-08",
     "bucket": "fix",
@@ -17,61 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "enhancement",
     "scope": "adhoc-import",
     "title": "rows without L1/L2 results are accepted, and a re-import adds only cases not yet attached for the period"
-  },
-  {
-    "version": "v164.12",
-    "date": "2026-12-08",
-    "bucket": "fix",
-    "scope": "workspace",
-    "title": "a column the admin turns on in مساحة العمل now reaches every employee"
-  },
-  {
-    "version": "v164.11",
-    "date": "2026-12-08",
-    "bucket": "fix",
-    "scope": "workspace",
-    "title": "a case with saved or reopened answers no longer reads «لم تُبدأ»"
-  },
-  {
-    "version": "v164.10",
-    "date": "2026-12-08",
-    "bucket": "enhancement",
-    "scope": "referrals",
-    "title": "supervisors and admins skip the approval desk — a transfer or replacement they file is approved in the same click"
-  },
-  {
-    "version": "v164.9",
-    "date": "2026-12-08",
-    "bucket": "enhancement",
-    "scope": "referrals",
-    "title": "a supervisor or admin reopens any employee's selected or filtered cases at once"
-  },
-  {
-    "version": "v164.8",
-    "date": "2026-12-08",
-    "bucket": "fix",
-    "scope": "answers",
-    "title": "bulk reopen runs in batches, in each case's own folder, and reports every failure"
-  },
-  {
-    "version": "v164.7",
-    "date": "2026-12-08",
-    "bucket": "fix",
-    "scope": "answers",
-    "title": "re-check the share for a pending transfer/replacement request right before every answer save"
-  },
-  {
-    "version": "v164.6",
-    "date": "2026-12-08",
-    "bucket": "fix",
-    "scope": "referrals",
-    "title": "an on-hold («لا يوجد صورة») case can be transferred or replaced; approval reopens its answer first"
-  },
-  {
-    "version": "v164.5",
-    "date": "2026-12-06",
-    "bucket": "fix",
-    "scope": "answers",
-    "title": "diagnose and restore completed cases whose answers show blank"
   }
 ];

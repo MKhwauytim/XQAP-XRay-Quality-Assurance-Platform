@@ -6,10 +6,8 @@ name: PR report
 # when a measurement fails, so nothing here can block a PR on its own.
 #
 # What it reports, and why these four numbers:
-#   * Bundle raw/gzip delta vs the base, plus headroom against the budget in
-#     `scripts/check-bundle-size.mjs`. That ceiling has been raised three times;
-#     seeing the cost of a change while reviewing it is what makes a fourth
-#     raise a decision rather than a formality.
+#   * Bundle raw/gzip delta vs the base. There is no size limit (owner,
+#     2026-12-09); the delta only keeps growth visible while reviewing.
 #   * `max-lines-per-function` headroom. `check:complexity` only speaks up once
 #     a function is already over 1450 lines; the top component sits ~30 lines
 #     short of that, so the useful signal is the approach, not the breach.

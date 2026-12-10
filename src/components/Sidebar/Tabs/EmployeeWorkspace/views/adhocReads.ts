@@ -6,6 +6,8 @@ import {
 } from "../../../../../data/adhocImport/adhocImportEmployeeView";
 import type { DirectoryHandleLike } from "../../../../../data/storage/fileSystemAccess";
 import { logError } from "../../../../../data/storage/errorLogger";
+import type { UserPriority } from "../../../../../auth/authTypes";
+import { loadPriorityEntries } from "../../../../../data/priorityLock/priorityEntries";
 
 /**
  * Start both ad-hoc reads for the load phase, without awaiting either.
@@ -25,15 +27,20 @@ import { logError } from "../../../../../data/storage/errorLogger";
  *
  * `monthFolderName` scopes the probe to the selected month, so an employee's
  * view opens only that month's ad-hoc import stores rather than every import
- * in the workspace.
+ * in the workspace. A «أولوية قصوى» hold passes `held` instead: the queue is
+ * the held file's cases, from whichever import stores they live in.
  */
 export function beginAdhocReads(
   directoryHandle: DirectoryHandleLike,
   username: string,
   canSeeAll: boolean,
-  monthFolderName: string
+  monthFolderName: string,
+  held: UserPriority | null = null
 ): { entries: Promise<AdhocDistributionEntry[]>; answers: Promise<ItemAnswer[]> } {
-  const entries = loadAdhocEntriesForEmployeeView(directoryHandle, username, canSeeAll, monthFolderName).catch(
+  const read = held
+    ? loadPriorityEntries(directoryHandle, username, canSeeAll, held)
+    : loadAdhocEntriesForEmployeeView(directoryHandle, username, canSeeAll, monthFolderName);
+  const entries = read.catch(
     (err) => {
       logError("xrayReferrals:loadAdhocEntries", err);
       return [] as AdhocDistributionEntry[];

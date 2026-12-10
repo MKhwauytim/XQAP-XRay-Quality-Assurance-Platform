@@ -129,6 +129,7 @@ export const EMPLOYEE_MIRROR_STUB_FIELDS = [
   "riskMessage",
   "biEnrichmentStatus",
   "reportNumber",
+  "manifestNumber",
 ] as const satisfies readonly (keyof PreparedPopulationRow)[];
 
 export type EmployeeMirrorStubField = (typeof EMPLOYEE_MIRROR_STUB_FIELDS)[number];

@@ -52,6 +52,11 @@ import { touchTabMountLru } from "./app/tabMountLru";
 import { getDirtyTabIds, subscribeToUnsavedWork } from "./app/unsavedWorkRegistry";
 import { useWorkspaceNotifications } from "./data/notifications/useWorkspaceNotifications";
 import { useSessionActions } from "./auth/SessionActionsContext";
+import { usePriorityLock } from "./app/usePriorityLock";
+import { restrictToPriorityQueue } from "./app/priorityTabs";
+import { PriorityLockContext } from "./data/priorityLock/PriorityLockContext";
+import { PriorityBanner } from "./components/PriorityBanner/PriorityBanner";
+import { PriorityDuplicatesPrompt } from "./components/PriorityDuplicates/PriorityDuplicatesPrompt";
 
 import "./App.css";
 
@@ -127,7 +132,7 @@ export function AppContent({ session }: AppContentProps) {
     });
   }, []);
 
-  const allowedTabs = useMemo(
+  const roleTabs = useMemo(
     () => {
       return SIDEBAR_TABS
         .filter(
@@ -160,6 +165,15 @@ export function AppContent({ session }: AppContentProps) {
         });
     },
     [permissions, featurePermissions, session.role]
+  );
+
+  // «أولوية قصوى»: a held employee sees only the held import's case queue.
+  const priorityLock = usePriorityLock(session.username, session.role, directoryHandle, workspaceStatus === "ready");
+  const heldPriority = priorityLock.kind === "none" ? null : priorityLock.priority;
+  const isHeld = heldPriority !== null;
+  const allowedTabs = useMemo(
+    () => (isHeld ? restrictToPriorityQueue(roleTabs) : roleTabs),
+    [isHeld, roleTabs]
   );
 
   useEffect(() => {
@@ -468,6 +482,7 @@ export function AppContent({ session }: AppContentProps) {
         session={session}
         onLogout={logout}
         notificationCount={unacceptedNotificationCount}
+        hideMonthSelector={isHeld}
         onTabSelect={(tabId) => {
           setSelectedTabId(tabId);
           setIsMobileSidebarOpen(false);
@@ -494,6 +509,10 @@ export function AppContent({ session }: AppContentProps) {
           <Menu size={20} aria-hidden />
           <span>{labels.app_mobile_nav_label}</span>
         </button>
+        {priorityLock.kind !== "none" && <PriorityBanner state={priorityLock} />}
+        {directoryHandle && session.role === "admin" && session.mode !== "demo" && workspaceStatus === "ready" && (
+          <PriorityDuplicatesPrompt directoryHandle={directoryHandle} actor={session.username} />
+        )}
         {allowedTabs.length === 0 && <NoAvailableTabs role={session.role} />}
         {/* Post-login checklist overlay: covers only the tab-content area (not
             the sidebar/toolbar chrome above/around it) while the landing tab's
@@ -507,6 +526,7 @@ export function AppContent({ session }: AppContentProps) {
             once per session and a later tab registering its own sources
             mid-session can never bring it back. It is deliberately NOT a React
             `key`: that would remount every child on a session change. */}
+        <PriorityLockContext.Provider value={heldPriority}>
         <BootSplashOverlay bootSessionKey={autoBackupAttemptKey}>
           {allowedTabs.map((tab) =>
             mountedTabIds.includes(tab.id) ? (
@@ -533,6 +553,7 @@ export function AppContent({ session }: AppContentProps) {
             ) : null
           )}
         </BootSplashOverlay>
+        </PriorityLockContext.Provider>
       </section>
 
       <FeedbackWidget />

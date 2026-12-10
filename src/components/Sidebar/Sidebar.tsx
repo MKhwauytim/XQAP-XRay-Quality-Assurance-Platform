@@ -37,6 +37,8 @@ type SidebarProps = {
    * notification poll, so the badge costs no extra workspace read.
    */
   notificationCount?: number;
+  /** «أولوية قصوى» holds the employee to one import, so there is no month to pick. */
+  hideMonthSelector?: boolean;
   onTabSelect: (tabId: string) => void;
   onToggleCollapse: () => void;
   onMobileClose: () => void;
@@ -89,7 +91,7 @@ function avatarMonogram(name: string): string {
  * toolbar used to render, not a second implementation — so month selection,
  * creation and the closed-month state stay in one place.
  */
-function SidebarContextCard() {
+function SidebarContextCard({ hideMonthSelector }: { hideMonthSelector: boolean }) {
   const labels = useLabels();
   const { directoryHandle } = useWorkspace();
   const workspaceName = directoryHandle?.name ?? null;
@@ -98,7 +100,7 @@ function SidebarContextCard() {
     <div className="sidebar-context-card">
       {/* Demo sessions are writable now — month creation runs against the
           in-memory demo tree like everything else, so it is not gated. */}
-      <GlobalMonthSelector allowCreate variant="sidebar" />
+      {!hideMonthSelector && <GlobalMonthSelector allowCreate variant="sidebar" />}
       <div className="sidebar-context-workspace">
         <FolderOpen size={13} strokeWidth={1.8} aria-hidden />
         <span
@@ -124,6 +126,7 @@ export default function Sidebar({
   session,
   onLogout,
   notificationCount,
+  hideMonthSelector = false,
   onTabSelect,
   onToggleCollapse,
   onMobileClose
@@ -290,7 +293,7 @@ export default function Sidebar({
         </div>
       </div>
 
-      {!isCollapsed && <SidebarContextCard />}
+      {!isCollapsed && <SidebarContextCard hideMonthSelector={hideMonthSelector} />}
 
       <nav className="sidebar-nav" aria-label={L.sidebar_nav_aria}>
         {groupedTabs.map(({ group, groupTabs }) => (

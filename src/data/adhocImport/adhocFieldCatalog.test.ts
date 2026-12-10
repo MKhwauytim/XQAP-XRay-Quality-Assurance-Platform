@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ADHOC_FIELD_CATALOG, getAdhocField } from "./adhocFieldCatalog";
+import { ADHOC_FIELD_CATALOG, getAdhocField, isEmptyCellValue } from "./adhocFieldCatalog";
 
 describe("ADHOC_FIELD_CATALOG", () => {
   it("keeps field keys unique", () => {
@@ -83,5 +83,19 @@ describe("getAdhocField", () => {
   it("finds a field by key and returns undefined for an unknown one", () => {
     expect(getAdhocField(ADHOC_FIELD_CATALOG, "portName")?.labelAr).toBe("اسم المنفذ");
     expect(getAdhocField(ADHOC_FIELD_CATALOG, "notAField")).toBeUndefined();
+  });
+});
+
+describe("isEmptyCellValue", () => {
+  it("treats blanks and dash placeholders of any length as empty", () => {
+    for (const value of [null, undefined, "", "  ", "-", "--", "—", "———", "–", "―", "−", "ـــ", "_", " — "]) {
+      expect(isEmptyCellValue(value), JSON.stringify(value)).toBe(true);
+    }
+  });
+
+  it("keeps real values, including ones that contain a dash", () => {
+    for (const value of ["سليمة", "0", "-5", "A-12", "2026-05-01", 0]) {
+      expect(isEmptyCellValue(value), JSON.stringify(value)).toBe(false);
+    }
   });
 });

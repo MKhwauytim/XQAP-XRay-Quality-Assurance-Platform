@@ -1,5 +1,5 @@
 import type { PasswordHashRecord } from "./passwordCrypto";
-import type { AuthRole, LoginUser } from "./authTypes";
+import type { AuthRole, LoginUser, UserPriority } from "./authTypes";
 import { BOOTSTRAP_ADMIN_PASSWORD_HASH } from "./authConfig";
 import { MANAGED_TABS, roleCeilingFor as resolveRoleCeiling } from "./tabCatalog";
 export { MANAGED_TABS, roleCeilingFor, SUB_TAB_ROLE_CEILINGS, TAB_ROLE_CEILINGS } from "./tabCatalog";
@@ -10,6 +10,7 @@ export type { ManagedTab } from "./tabCatalog";
 export type ManagedLoginUser = LoginUser & {
   id: string;
   hasCertScanLicense: boolean;
+  priority?: UserPriority;
   createdAt: string;
   updatedAt: string;
 };

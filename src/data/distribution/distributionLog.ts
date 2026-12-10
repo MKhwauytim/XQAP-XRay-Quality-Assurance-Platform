@@ -47,8 +47,11 @@ export { computeWorkingDaysForDeadline } from "./distributionDerivation";
  *   yet can still persist a snapshot whose event set names them, so a v5
  *   snapshot is never trusted again: one refold per month. Entries are
  *   unchanged for every month without a revert.
+ * - v7: (v165.0, 2026-12-09) entries' row stubs carry `manifestNumber` for the
+ *   employee queue's «المنافيست» column. A v6 snapshot's stubs lack it, so
+ *   every month refolds once. Fold semantics are unchanged.
  */
-export const DERIVE_VERSION = 6;
+export const DERIVE_VERSION = 7;
 
 /**
  * Identity of the `sampleRows` a derivation was folded against (v4).

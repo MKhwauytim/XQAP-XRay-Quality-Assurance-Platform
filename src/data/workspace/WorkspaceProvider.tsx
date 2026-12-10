@@ -53,6 +53,7 @@ import {
   saveLastWorkspace
 } from "./workspacePersistence";
 import { mountSimulatedWorkspace, readSimModeConfig } from "../../dev/simMode";
+import { parseUserPriority, priorityField } from "../priorityLock/priorityLock";
 
 type WorkspaceProviderProps = {
   children: ReactNode;
@@ -651,6 +652,7 @@ function applyDiskUsers(files: WorkspaceLoadedFiles): void {
     passwordHash: diskUser.passwordHash,
     isActive: diskUser.isActive,
     hasCertScanLicense: diskUser.hasCertScanLicense,
+    ...priorityField(parseUserPriority(diskUser.priority)),
     createdAt: diskUser.createdAt ?? now,
     updatedAt: diskUser.updatedAt ?? now
       }))

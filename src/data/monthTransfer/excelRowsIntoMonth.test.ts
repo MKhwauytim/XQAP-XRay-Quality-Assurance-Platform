@@ -161,6 +161,24 @@ describe("excel rows with blank L1/L2 results", () => {
     expect(sampleRows.filter((r) => r.xrayImageId === "N1")).toHaveLength(1);
   });
 
+  it("fills a field stored as a long dash, and a dash cell in the file is empty, not a value", async () => {
+    const root = createMemoryDirectory();
+    await seedMonth(root, JAN, [], []);
+    const first = await executeExcelRowsIntoMonth(root, excelRowsWithResults([["N1", "—", "———"]]), JAN, "admin");
+    expect(first).toMatchObject({ ok: true, addedToSample: 1 });
+    if (!first.ok) return;
+    expect(first.plan.invalid).toHaveLength(0);
+    expect((await loadSampleMaster(root, JAN))!.rows[0]).toMatchObject({ xrayLevelOneResult: "", xrayLevelTwoResult: "" });
+
+    const sampled = (await loadSampleMaster(root, JAN))!;
+    // A case stored with a dash placeholder from an older upload.
+    const dashed = { ...sampled, rows: sampled.rows.map((r) => ({ ...r, xrayLevelOneResult: "———" as unknown as "سليمة" })) };
+    expect((await saveSampleMaster(root, JAN, dashed)).ok).toBe(true);
+    const second = await executeExcelRowsIntoMonth(root, excelRowsWithResults([["N1", "سليمة", "اشتباه"]]), JAN, "admin");
+    expect(second).toMatchObject({ ok: true, addedToSample: 0, filledResults: 2 });
+    expect((await loadSampleMaster(root, JAN))!.rows[0]).toMatchObject({ xrayLevelOneResult: "سليمة", xrayLevelTwoResult: "اشتباه" });
+  });
+
   it("does not fill a blank result of a case that lives in another month", async () => {
     const root = createMemoryDirectory();
     await seedMonth(root, JAN, ["S1"], ["S1"]);

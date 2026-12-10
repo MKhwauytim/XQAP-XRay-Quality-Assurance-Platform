@@ -12,7 +12,7 @@ exports[`R1: cache, sidecar and mirrors persist off the click path > after the f
   "data": {
     "monthFolderName": "5-may-2026",
     "logRevision": 3,
-    "deriveVersion": 6,
+    "deriveVersion": 7,
     "sampleRowsFingerprint": "12:6984d11a",
     "derivedAt": "<ts>",
     "totalAssigned": 12,
@@ -269,7 +269,7 @@ exports[`R1: cache, sidecar and mirrors persist off the click path > after the f
       "jalgahamdi.samples.json": {
         "username": "jalgahamdi",
         "sourceLogRevision": 3,
-        "deriveVersion": 6,
+        "deriveVersion": 7,
         "eventSetId":"<x>",
         "contentHash":"<x>",
         "scan": {
@@ -282,7 +282,7 @@ exports[`R1: cache, sidecar and mirrors persist off the click path > after the f
       "hihaloraini.samples.json": {
         "username": "hihaloraini",
         "sourceLogRevision": 3,
-        "deriveVersion": 6,
+        "deriveVersion": 7,
         "eventSetId":"<x>",
         "contentHash":"<x>",
         "scan": {
@@ -295,7 +295,7 @@ exports[`R1: cache, sidecar and mirrors persist off the click path > after the f
       "saalhijji.samples.json": {
         "username": "saalhijji",
         "sourceLogRevision": 3,
-        "deriveVersion": 6,
+        "deriveVersion": 7,
         "eventSetId":"<x>",
         "contentHash":"<x>",
         "scan": {
@@ -321,7 +321,7 @@ exports[`R1: cache, sidecar and mirrors persist off the click path > after the f
     "username": "hihaloraini",
     "updatedAt": "<ts>",
     "sourceLogRevision": 2,
-    "deriveVersion": 6,
+    "deriveVersion": 7,
     "eventSetId":"<x>",
     "scan": {
       "segmentOffsets": {
@@ -396,7 +396,7 @@ exports[`R1: cache, sidecar and mirrors persist off the click path > after the f
     "username": "jalgahamdi",
     "updatedAt": "<ts>",
     "sourceLogRevision": 3,
-    "deriveVersion": 6,
+    "deriveVersion": 7,
     "eventSetId":"<x>",
     "scan": {
       "segmentOffsets": {
@@ -444,7 +444,7 @@ exports[`R1: cache, sidecar and mirrors persist off the click path > after the f
     "username": "saalhijji",
     "updatedAt": "<ts>",
     "sourceLogRevision": 3,
-    "deriveVersion": 6,
+    "deriveVersion": 7,
     "eventSetId":"<x>",
     "scan": {
       "segmentOffsets": {

@@ -56,5 +56,5 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Bundle-size budget
+      - name: Bundle size (report only — no limit)
         run: npm run check:bundle-size

@@ -1,0 +1,12 @@
+.priority-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block-end: 12px;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: var(--c-danger-text);
+  background: var(--c-danger-soft);
+  border: 1px solid var(--c-danger);
+  border-radius: var(--r-sm);
+}

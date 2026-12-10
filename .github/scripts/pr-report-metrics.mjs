@@ -79,25 +79,18 @@ try {
 
 // --- build + bundle size -------------------------------------------------
 // Mirrors scripts/check-bundle-size.mjs exactly (gzip level 9 over
-// dist/index.html) and reads that script's own budget constants, so the
-// reported headroom can never drift from the gate.
+// dist/index.html). There is no size limit (owner, 2026-12-09); only the
+// figures and their change against the base are reported.
 try {
   const build = run("npm", ["run", "build"]);
   if (build.status !== 0) {
     throw new Error(`npm run build exited ${build.status}. ${(build.stderr || build.stdout || "").trim().slice(-400)}`);
   }
   const bundle = readFileSync(path.join(cwd, "dist", "index.html"));
-  const budgetSource = readText("scripts/check-bundle-size.mjs");
-  const budget = (name) => {
-    const match = budgetSource.match(new RegExp(`${name}\\s*=\\s*([0-9_]+)`));
-    return match ? Number(match[1].replaceAll("_", "")) : null;
-  };
   result.bundle = {
     ok: true,
     rawBytes: bundle.byteLength,
     gzipBytes: gzipSync(bundle, { level: 9 }).byteLength,
-    maxRawBytes: budget("MAX_BYTES"),
-    maxGzipBytes: budget("MAX_GZIP_BYTES"),
   };
 } catch (error) {
   result.bundle = { ok: false };

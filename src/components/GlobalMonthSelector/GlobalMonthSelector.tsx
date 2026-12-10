@@ -6,7 +6,10 @@ import { usePermissions } from "../../auth/usePermissions";
 import { useLabels } from "../../data/labels/useLabels";
 import { formatMonthFolderName, formatMonthFolderShortLabel } from "../../data/population/monthFolder";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
+import { ADHOC_SCOPE_OPTION_PREFIX, setAdhocScope, useAdhocScope } from "../../data/month/adhocScope";
 import { AnchoredPopover } from "../Popover/AnchoredPopover";
+
+import { useIsolatedImports } from "./useIsolatedImports";
 
 import "./GlobalMonthSelector.css";
 
@@ -39,6 +42,8 @@ export function GlobalMonthSelector({ allowCreate, variant = "toolbar" }: Global
   const { months, selection, isSelectedMonthClosed, setSelectedMonth, startNewMonth } = useGlobalMonth();
   const { can, canMutate } = usePermissions();
   const labels = useLabels();
+  const isolatedImports = useIsolatedImports();
+  const adhocScope = useAdhocScope();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [newMonth, setNewMonth] = useState(() => new Date().getMonth() + 1);
   // Raw string state (not a number) so the field can be cleared while typing
@@ -95,11 +100,25 @@ export function GlobalMonthSelector({ allowCreate, variant = "toolbar" }: Global
 
   const canCreate = allowCreate && can("process-population");
   const isPending = selection.kind === "pending";
+  // An isolated import is picked HERE but is not a month: the global month
+  // stays put and only the referrals/results views narrow (see adhocScope.ts).
+  const currentFolder = selection.folderName;
+  const selectValue = adhocScope ? `${ADHOC_SCOPE_OPTION_PREFIX}${adhocScope}` : currentFolder;
+  function handleSelect(value: string) {
+    if (value.startsWith(ADHOC_SCOPE_OPTION_PREFIX)) {
+      setAdhocScope(value.slice(ADHOC_SCOPE_OPTION_PREFIX.length));
+      return;
+    }
+    // Back to the month already selected: setSelectedMonth reports no change,
+    // but leaving the import scope is still a change.
+    if (value === currentFolder || setSelectedMonth(value)) setAdhocScope(null);
+  }
 
   return (
     <div className={rootClassName} dir="rtl">
       <label className="gms-label" htmlFor="global-month-select">{labels.gm_label}</label>
-      {isSidebar && (
+      {/* The pill states the MONTH's lock, which an import scope is not. */}
+      {isSidebar && !adhocScope && (
         <span className={`gms-state-pill${isSelectedMonthClosed ? " is-closed" : ""}`}>
           {isSelectedMonthClosed ? labels.gm_locked_badge : labels.gm_open_badge}
         </span>
@@ -107,8 +126,8 @@ export function GlobalMonthSelector({ allowCreate, variant = "toolbar" }: Global
       <select
         id="global-month-select"
         className="gms-select"
-        value={selection.folderName}
-        onChange={(event) => setSelectedMonth(event.target.value)}
+        value={selectValue}
+        onChange={(event) => handleSelect(event.target.value)}
       >
         {isPending && (
           <option value={selection.folderName}>
@@ -123,7 +142,21 @@ export function GlobalMonthSelector({ allowCreate, variant = "toolbar" }: Global
             {formatMonthFolderShortLabel(entry.folderName)}
           </option>
         ))}
+        {isolatedImports.length > 0 && (
+          <optgroup label={labels.gm_adhoc_group}>
+            {isolatedImports.map((entry) => (
+              <option key={entry.importId} value={`${ADHOC_SCOPE_OPTION_PREFIX}${entry.importId}`}>
+                {entry.fileName || entry.importId}
+              </option>
+            ))}
+          </optgroup>
+        )}
       </select>
+      {adhocScope && (
+        <span className="gms-adhoc-hint">
+          {labels.gm_adhoc_scope_hint.replace("{month}", formatMonthFolderShortLabel(selection.folderName))}
+        </span>
+      )}
 
       {/* Toolbar only: the sidebar variant already states open/closed in its
           state pill above, so a second lock badge would just repeat it. */}

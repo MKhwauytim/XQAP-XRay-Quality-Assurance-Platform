@@ -49,6 +49,7 @@ import { loadSampleMaster } from "../../../../../data/sampling/sampleStorage";
 import { isMirrorTrustedForEvents, loadEmployeeSampleMirror } from "../../../../../data/samples/sampleMirrorStorage";
 import {
   displayXrayImageId,
+  adhocFileOf,
   loadAdhocAnswerItems,
   loadAdhocEntriesForEmployeeView,
   monthFolderForEntry,
@@ -69,6 +70,7 @@ import { useLabels, type Labels } from "../../../../../data/labels/useLabels";
 import { resolveDateFormat } from "../../../../../data/preferences/hijriDateStore";
 import { useHijriDates } from "../../../../../data/preferences/useHijriDates";
 import HijriDateToggle from "../../../../HijriDateToggle/HijriDateToggle";
+import { filterByAdhocScope, useAdhocScope } from "../../../../../data/month/adhocScope";
 import { useGlobalMonth } from "../../../../../data/month/useGlobalMonth";
 import { formatStageLabel } from "../../../../../data/population/stageHelpers";
 import { certScanStatusFilterProps } from "./certScanColumn";
@@ -96,7 +98,7 @@ const REFERRALS_PRESET_KEY = "xray-referrals";
 const RESULTS_REFRESH_FAMILIES: readonly DataRefreshFamily[] = ["requests", "distribution", "answers"];
 
 const SAMPLE_DEFAULT_VISIBLE = [
-  "xrayImageId", "caseOrigin", "movementStatus", "stage", "assignedTo", "movementFrom", "movementTo", "portName",
+  "xrayImageId", "caseOrigin", "adhocFile", "movementStatus", "stage", "assignedTo", "movementFrom", "movementTo", "portName",
   "xrayEntryDate", "declarationNumber", "declarationDate", "lastEventAt", "plateOrContainerNumber", "answerStatus", "submittedAt",
 ];
 
@@ -104,6 +106,7 @@ function buildSampleColumns(L: Labels): DataTableCol<DistributionEntry>[] {
   return [
     { id: "xrayImageId",            label: L.col_xray_image_id,             widthFr: 20, alwaysVisible: true, filterKind: "text", accessor: (e) => displayXrayImageId(e) },
     { id: "caseOrigin",             label: L.case_origin_column,            widthFr: 9,  filterKind: "multiselect", accessor: (e) => caseOriginLabel(e.xrayImageId) },
+    { id: "adhocFile",              label: L.col_adhoc_file,                widthFr: 12, filterKind: "multiselect", accessor: (e) => adhocFileOf(e) },
     { id: "movementStatus",         label: "حركة العينة",                   widthFr: 10, filterKind: "multiselect", accessor: () => null },
     { id: "stage",                  label: L.col_stage,                     widthFr: 8,  accessor: (e) => formatStageLabel(e.row.stage) },
     { id: "assignedTo",             label: L.col_xray_quality_expert,       widthFr: 9,  accessor: (e) => userDisplayName(e.assignedTo) },
@@ -130,6 +133,7 @@ function buildSampleColumns(L: Labels): DataTableCol<DistributionEntry>[] {
     { id: "declarationNumber",      label: L.col_declaration_number,        widthFr: 11, accessor: (e) => e.row.declarationNumber },
     { id: "declarationDate",        label: L.col_declaration_date,          widthFr: 11, isDate: true, accessor: (e) => e.row.declarationDate },
     { id: "chassisNumber",          label: L.col_chassis_number,            widthFr: 11, accessor: (e) => e.row.chassisNumber },
+    { id: "manifestNumber",         label: L.col_manifest_number,           widthFr: 11, accessor: (e) => e.row.manifestNumber ?? null },
     { id: "movementType",           label: L.col_movement_type,             widthFr: 9,  accessor: (e) => e.row.movementType },
     { id: "portCode",               label: L.col_port_code,                 widthFr: 8,  accessor: (e) => e.row.portCode },
     { id: "portType",               label: L.col_port_type,                 widthFr: 8,  accessor: (e) => e.row.portType },
@@ -233,7 +237,14 @@ export default function XrayInspectionResults({ directoryHandle, active = true, 
   // A string, not the array: `loadData` depends on it and must not be rebuilt when
   // the month list is re-created with the same folders.
   const monthFoldersKey = useMemo(() => months.map((month) => month.folderName).join("|"), [months]);
-  const [rows, setRows] = useState<ResultRow[]>([]);
+  const [loadedRows, setRows] = useState<ResultRow[]>([]);
+  // The isolated import picked in the top-right selector narrows the table and
+  // the tracking counts; the load itself is unchanged (see adhocScope.ts).
+  const adhocScope = useAdhocScope();
+  const rows = useMemo(
+    () => filterByAdhocScope(loadedRows, adhocScope, (row) => row.entry),
+    [loadedRows, adhocScope]
+  );
   // Raw audit-log inputs (not the derived AuditRow[]) — buildAuditRows is a pure
   // filter over these driven by viewMode via the auditRows memo below, so toggling
   // النتائج/المستبدلة/المحالة never has to re-read distribution/referral/replacement

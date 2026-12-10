@@ -1,4 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
+import { parseUserPriority, priorityField } from "../../../../data/priorityLock/priorityLock";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Archive } from "lucide-react";
@@ -439,6 +440,7 @@ export default function ArchiveTab() {
             role: u.role,
             isActive: u.isActive,
             hasCertScanLicense: u.hasCertScanLicense,
+            ...priorityField(parseUserPriority(u.priority)),
             createdAt: u.createdAt,
             updatedAt: u.updatedAt,
           })),

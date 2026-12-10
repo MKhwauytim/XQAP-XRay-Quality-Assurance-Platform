@@ -321,6 +321,8 @@ function adhocSpecs(): SimActionSpec[] {
       details: { rows: 24, fileName: "حالات-استثنائية-يونيو.xlsx", kind: "assignable" } },
     { actor: "admin", action: "adhoc-rows-assigned", target: "sim-adhoc-001", noMonth: true,
       details: { assigned: 20, skipped: 4, leftover: 0 } },
+    { actor: "admin", action: "adhoc-import-filled", target: "sim-adhoc-001", noMonth: true,
+      details: { cases: 6, fields: 9 } },
     { actor: "admin", action: "adhoc-import-closed", target: "sim-adhoc-001", noMonth: true,
       details: { rows: 24 } },
     { actor: "admin", action: "adhoc-import-created", target: "sim-adhoc-002", noMonth: true,

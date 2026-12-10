@@ -183,8 +183,9 @@ function buildSimUserManagementState(): UserManagementState {
  *
  * Deliberately does NOT call `setReadOnlyMode(true)` — see the module header.
  */
-export async function createSimulatedWorkspace(): Promise<DirectoryHandleLike> {
-  const handle = createMemoryDirectory(SIM_WORKSPACE_NAME);
+export async function createSimulatedWorkspace(
+  handle: DirectoryHandleLike = createMemoryDirectory(SIM_WORKSPACE_NAME)
+): Promise<DirectoryHandleLike> {
   await createWorkspaceStructure(handle, BOOTSTRAP_ADMIN_USERNAME);
   // Overwrites the default roster written by createWorkspaceStructure with the
   // same six users plus the guest account. Runs BEFORE the month seed so a
