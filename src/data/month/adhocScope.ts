@@ -55,3 +55,21 @@ export function filterByAdhocScope<T>(
   if (!importId) return items;
   return items.filter((item) => (entryOf(item) as { adhocImportId?: unknown }).adhocImportId === importId);
 }
+
+/**
+ * What an export is named after: the picked import's file (extension dropped,
+ * the export adds its own), or `monthLabel` when no import is picked. Without
+ * this an isolated import exported under the month it is explicitly not part of.
+ */
+export function adhocScopeExportLabel(
+  importId: string | null,
+  entries: readonly DistributionEntry[],
+  monthLabel: string
+): string {
+  if (!importId) return monthLabel;
+  const match = entries.find((e) => (e as { adhocImportId?: unknown }).adhocImportId === importId) as
+    | { adhocFileName?: unknown }
+    | undefined;
+  const fileName = typeof match?.adhocFileName === "string" ? match.adhocFileName.replace(/\.[^.]+$/, "") : "";
+  return fileName || importId;
+}

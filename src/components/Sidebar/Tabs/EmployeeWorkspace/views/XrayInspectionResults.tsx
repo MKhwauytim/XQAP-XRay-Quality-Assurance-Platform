@@ -70,7 +70,7 @@ import { useLabels, type Labels } from "../../../../../data/labels/useLabels";
 import { resolveDateFormat } from "../../../../../data/preferences/hijriDateStore";
 import { useHijriDates } from "../../../../../data/preferences/useHijriDates";
 import HijriDateToggle from "../../../../HijriDateToggle/HijriDateToggle";
-import { filterByAdhocScope, useAdhocScope } from "../../../../../data/month/adhocScope";
+import { adhocScopeExportLabel, filterByAdhocScope, useAdhocScope } from "../../../../../data/month/adhocScope";
 import { useGlobalMonth } from "../../../../../data/month/useGlobalMonth";
 import { formatStageLabel } from "../../../../../data/population/stageHelpers";
 import { certScanStatusFilterProps } from "./certScanColumn";
@@ -257,6 +257,11 @@ export default function XrayInspectionResults({ directoryHandle, active = true, 
   // because a personal-scope viewer reads through the per-month mirror.
   const [allMonthsRequested, setAllMonthsRequested] = useState(false);
   const allMonths = allMonthsRequested && canSeeAll;
+  // A picked import is not part of the month, so its export must not be named after it.
+  const exportScopeLabel = useMemo(
+    () => adhocScopeExportLabel(adhocScope, loadedRows.map((row) => row.entry), allMonths ? L.xray_results_all_months : selectedMonth || "كل الأشهر"),
+    [adhocScope, loadedRows, allMonths, L.xray_results_all_months, selectedMonth]
+  );
   const [failedMonths, setFailedMonths] = useState<string[]>([]);
   // Employees whose answer segments are listed on the share but could not be
   // opened from this machine: their rows may show "no result" for done work.
@@ -1023,11 +1028,11 @@ export default function XrayInspectionResults({ directoryHandle, active = true, 
           canConfigureColumns
           initialColConfig={resultsPreset.initialColConfig}
           onColConfigChange={resultsPreset.onColConfigChange}
-          exportFileName={`نتائج فحص الأشعة - ${allMonths ? L.xray_results_all_months : selectedMonth || "كل الأشهر"}.xlsx`}
+          exportFileName={`نتائج فحص الأشعة - ${exportScopeLabel}.xlsx`}
           // The only user action that makes these rows a different set: picking
           // another month. A background re-read of the same month must leave the
           // reader where they were.
-          resetToken={allMonths ? "__all-months__" : selectedMonth}
+          resetToken={`${allMonths ? "__all-months__" : selectedMonth}::${adhocScope ?? ""}`}
           toolbarEndExtra={resultsToolbar}
           expandedKey={expandedRowKey}
           onRowClick={(row) => {
@@ -1072,7 +1077,7 @@ export default function XrayInspectionResults({ directoryHandle, active = true, 
           canConfigureColumns
           initialColConfig={auditPreset.initialColConfig}
           onColConfigChange={auditPreset.onColConfigChange}
-          exportFileName={`${viewMode === "replaced" ? "سجل المستبدلة" : "سجل المحالة والمنقولة"} - ${allMonths ? L.xray_results_all_months : selectedMonth || "كل الأشهر"}.xlsx`}
+          exportFileName={`${viewMode === "replaced" ? "سجل المستبدلة" : "سجل المحالة والمنقولة"} - ${exportScopeLabel}.xlsx`}
           // Same as the active table, plus the history kind: the switcher folds
           // a different slice of `auditEvents` into an unrelated row set.
           resetToken={`${allMonths ? "__all-months__" : selectedMonth}::${viewMode}`}
