@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { AdhocIndexEntry } from "../adhocImport/adhocImportModel";
 import type { DistributionEntry } from "../distribution/distributionTypes";
-import { filterByAdhocScope, getAdhocScope, isolatedImportsOf, setAdhocScope } from "./adhocScope";
+import { adhocScopeExportLabel, filterByAdhocScope, getAdhocScope, isolatedImportsOf, setAdhocScope } from "./adhocScope";
 
 function indexEntry(importId: string, importedAt: string, linkedMonths: string[], assignedRows = 3): AdhocIndexEntry {
   return {
@@ -46,5 +46,23 @@ describe("setAdhocScope", () => {
     expect(getAdhocScope()).toBe("adh-1-iso");
     setAdhocScope(null);
     expect(getAdhocScope()).toBeNull();
+  });
+});
+
+describe("adhocScopeExportLabel", () => {
+  const named = (xrayImageId: string, adhocImportId: string, adhocFileName: string) =>
+    ({ xrayImageId, adhocImportId, adhocFileName }) as unknown as DistributionEntry;
+
+  it("names the export after the month when no import is picked", () => {
+    expect(adhocScopeExportLabel(null, [named("a", "adh-1", "cases.xlsx")], "5-May-2026")).toBe("5-May-2026");
+  });
+
+  it("names the export after the picked import's file, not the selected month", () => {
+    const rows = [entry("m1"), named("a", "adh-1", "other.xlsx"), named("b", "adh-2", "isolated cases.xlsx")];
+    expect(adhocScopeExportLabel("adh-2", rows, "5-May-2026")).toBe("isolated cases");
+  });
+
+  it("falls back to the import id when no row carries a file name", () => {
+    expect(adhocScopeExportLabel("adh-9", [entry("x", "adh-9")], "5-May-2026")).toBe("adh-9");
   });
 });

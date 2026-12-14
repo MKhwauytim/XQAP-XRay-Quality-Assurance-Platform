@@ -55,7 +55,7 @@ import { appendWorkspaceAction, recordAction } from "../../../../../data/audit/a
 import type { ReplacementIndexRow } from "../../../../../data/population/replacementIndexTypes";
 import type { StageAliasMappings } from "../../../../../data/population/populationConfig";
 import { useWorkspaceStageMappings } from "../../../../../hooks/useWorkspaceStageMappings";
-import { filterByAdhocScope, useAdhocScope } from "../../../../../data/month/adhocScope";
+import { adhocScopeExportLabel, filterByAdhocScope, useAdhocScope } from "../../../../../data/month/adhocScope";
 import { useGlobalMonth } from "../../../../../data/month/useGlobalMonth";
 import {
   loadSampleMaster,
@@ -2050,7 +2050,7 @@ export default function XrayReferrals({ directoryHandle }: Props) {
               // PAGING only, never the selection (`expandedKey`/`selEntryId`
               // are untouched).
               resetToken={`${selMonth}::${adhocScope}::${scopeEmployee}::${caseFilter.value}::${caseFilter.importId}::${caseFilter.certScan}`}
-              exportFileName={`صور الأشعة المحالة - ${selMonth || "كل الأشهر"}.xlsx`}
+              exportFileName={`صور الأشعة المحالة - ${adhocScopeExportLabel(adhocScope, entries, selMonth || "كل الأشهر")}.xlsx`}
               expandedKey={selEntryId}
               onRowClick={(e) => selectEntry(e.xrayImageId)}
               getRowClassName={(entry) => isCompletedOnShare(entry, answersMap, unsyncedKeys) ? "dt-tr--completed" : rowStatusClass(entry, pendingReferralIds, pendingReplacementIds)}
