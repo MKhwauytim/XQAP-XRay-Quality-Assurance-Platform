@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import type { AdhocDistributionEntry } from "../../../../../../data/adhocImport/adhocImportEmployeeView";
 import type { DistributionEntry } from "../../../../../../data/distribution/distributionTypes";
 import { toEmployeeMirrorRowStub, type PreparedPopulationRow } from "../../../../../../data/population/populationTypes";
-import { adhocImportOptions, countCaseFilters, countStudyFilters, filterCases, filterCasesByImport, matchesCaseFilter, CASE_FILTERS } from "./caseFilter";
+import { adhocImportOptions, countCaseFilters, countStudyFilters, filterCases, filterCasesByImport, isCaseFilterAvailable, matchesCaseFilter, CASE_FILTERS } from "./caseFilter";
 
 function makeRow(xrayImageId: string, targetedByRiskEngine: string | null): PreparedPopulationRow {
   return {
@@ -183,5 +183,18 @@ describe("picking one exceptional file (owner, 2026-12-10)", () => {
     expect(filterCasesByImport(entries, "adhoc", "adh-1").map((e) => e.xrayImageId)).toEqual(["A1", "A2"]);
     expect(filterCasesByImport(entries, "adhoc", "").map((e) => e.xrayImageId)).toEqual(["A1", "A2", "B1"]);
     expect(filterCasesByImport(entries, "all", "adh-1")).toHaveLength(4);
+  });
+});
+
+describe("isCaseFilterAvailable", () => {
+  it("offers «حالات استثنائية» only when the queue holds an exceptional case", () => {
+    expect(isCaseFilterAvailable("adhoc", { all: 3, "risk-targeted": 3, adhoc: 0 })).toBe(false);
+    expect(isCaseFilterAvailable("adhoc", { all: 3, "risk-targeted": 2, adhoc: 1 })).toBe(true);
+  });
+
+  it("always offers «جميع الحالات» and «مستهدف المؤشر»", () => {
+    const empty = { all: 0, "risk-targeted": 0, adhoc: 0 };
+    expect(isCaseFilterAvailable("all", empty)).toBe(true);
+    expect(isCaseFilterAvailable("risk-targeted", empty)).toBe(true);
   });
 });

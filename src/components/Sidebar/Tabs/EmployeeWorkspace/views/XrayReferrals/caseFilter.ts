@@ -93,6 +93,11 @@ export function countCaseFilters(entries: readonly DistributionEntry[]): CaseFil
   return counts;
 }
 
+/** Whether a chip is offered: «حالات استثنائية» only where the queue has an exceptional case. */
+export function isCaseFilterAvailable(filter: CaseFilter, counts: CaseFilterCounts): boolean {
+  return filter !== "adhoc" || counts.adhoc > 0;
+}
+
 /** One exceptional file in the queue, for the «حالات استثنائية» file picker. */
 export type AdhocImportOption = { importId: string; fileName: string; count: number };
 
@@ -172,11 +177,14 @@ export function useCaseFilter(
   scopedEntries: DistributionEntry[],
   isStudied: (entry: DistributionEntry) => boolean = (entry) => entry.status === "completed"
 ): CaseFilterState {
-  const [value, setValue] = useState<CaseFilter>("all");
+  const [chosen, setValue] = useState<CaseFilter>("all");
   const [importId, setImportId] = useState("");
   const [certScan, setCertScan] = useState<CertScanFilter>("any");
   const [study, setStudy] = useState<StudyFilter>("all");
   const counts = useMemo(() => countCaseFilters(scopedEntries), [scopedEntries]);
+  // The «حالات استثنائية» chip is hidden where the queue has none (owner,
+  // 2026-12-16), so a month switch must not strand the reader on it.
+  const value = isCaseFilterAvailable(chosen, counts) ? chosen : "all";
   const importOptions = useMemo(() => adhocImportOptions(scopedEntries), [scopedEntries]);
   // A file that left the queue (month switch, refresh) must not leave it empty.
   const activeImport = importOptions.some((o) => o.importId === importId) ? importId : "";
