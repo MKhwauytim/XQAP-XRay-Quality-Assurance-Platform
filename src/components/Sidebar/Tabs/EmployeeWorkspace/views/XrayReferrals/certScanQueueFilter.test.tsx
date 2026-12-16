@@ -60,9 +60,12 @@ describe("useCaseFilter — the CertScan chip composes with the case chips (C2)"
     act(() => result.current.setCertScan("certscan"));
     expect(result.current.entries.map((e) => e.xrayImageId)).toEqual(["C-1", "C-2"]);
 
+    // No exceptional case here, so «حالات استثنائية» is not offered: the
+    // queue stays on «جميع الحالات» with the CertScan chip still applied.
     act(() => result.current.setValue("adhoc"));
-    expect(result.current.entries).toEqual([]);
-    expect(result.current.certScanCounts).toEqual({ any: 0, certscan: 0, noncertscan: 0 });
+    expect(result.current.value).toBe("all");
+    expect(result.current.entries.map((e) => e.xrayImageId)).toEqual(["C-1", "C-2"]);
+    expect(result.current.certScanCounts).toEqual({ any: 3, certscan: 2, noncertscan: 1 });
   });
 });
 

@@ -33,7 +33,7 @@ import { resolveDateFormat } from "../../../../../../data/preferences/hijriDateS
 import { useHijriDates } from "../../../../../../data/preferences/useHijriDates";
 import HijriDateToggle from "../../../../../HijriDateToggle/HijriDateToggle";
 import { isUndistributedEntry } from "./undistributedEntries";
-import { CASE_FILTERS, STUDY_FILTERS, type CaseFilter, type CaseFilterCounts, type CaseFilterState, type StudyFilter, type StudyFilterCounts } from "./caseFilter";
+import { CASE_FILTERS, STUDY_FILTERS, isCaseFilterAvailable, type CaseFilter, type CaseFilterCounts, type CaseFilterState, type StudyFilter, type StudyFilterCounts } from "./caseFilter";
 import type { CertScanFilter } from "../../../../../../data/population/certScanFilter";
 import CertScanFilterChips from "../../../../../CertScanFilterChips/CertScanFilterChips";
 import { certScanStatusFilterProps } from "../certScanColumn";
@@ -1319,7 +1319,7 @@ export function CaseFilterSwitcher({
   };
   return (
     <div className="ew-view-switcher ew-case-filter" role="group" aria-label={L.ew_case_filter_aria}>
-      {CASE_FILTERS.map((id) => (
+      {CASE_FILTERS.filter((id) => isCaseFilterAvailable(id, counts)).map((id) => (
         <button
           key={id}
           type="button"

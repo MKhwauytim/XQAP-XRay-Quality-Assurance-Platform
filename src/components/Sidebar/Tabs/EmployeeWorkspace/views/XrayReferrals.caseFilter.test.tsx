@@ -525,6 +525,24 @@ describe("XrayReferrals case filter — composition with the scope picker", () =
   });
 });
 
+describe("XrayReferrals case filter — «حالات استثنائية» only where it exists", () => {
+  it("hides the exceptional chip in a month that has no exceptional cases", async () => {
+    writeSession({ role: "employee", username: "jalgahamdi", loginAt: new Date().toISOString() });
+    writeUserManagementState(createEmptyUserManagementState(), false);
+    const root = createMemoryDirectory("root");
+    await seedMonth(root, MIXED);
+
+    render(<XrayReferrals directoryHandle={root} />);
+    await waitFor(() => expect(rowFor("IMG-YES")).not.toBeNull());
+
+    expect(chip(L.ew_case_filter_all)).toBeInTheDocument();
+    expect(chip(L.ew_case_filter_risk_targeted)).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button").filter((el) => el.textContent?.startsWith(L.ew_case_filter_adhoc))
+    ).toHaveLength(0);
+  });
+});
+
 describe("XrayReferrals case filter — zero results", () => {
   it("explains an empty result instead of leaving a bare table header", async () => {
     writeSession({ role: "employee", username: "jalgahamdi", loginAt: new Date().toISOString() });
