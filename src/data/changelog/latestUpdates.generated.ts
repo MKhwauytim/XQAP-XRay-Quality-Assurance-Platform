@@ -5,6 +5,13 @@ import type { ChangelogEntry } from "./changelogTypes";
 
 export const LATEST_UPDATES: ChangelogEntry[] = [
   {
+    "version": "v167.4",
+    "date": "2026-12-16",
+    "bucket": "fix",
+    "scope": "referrals",
+    "title": "show «حالات استثنائية» only in months that have exceptional cases"
+  },
+  {
     "version": "v167.3",
     "date": "2026-12-14",
     "bucket": "fix",
@@ -66,12 +73,5 @@ export const LATEST_UPDATES: ChangelogEntry[] = [
     "bucket": "feature",
     "scope": "adhoc-import",
     "title": "re-importing to the same month fills blank fields of already-attached cases; employee queue gains an «المنافيست» column"
-  },
-  {
-    "version": "v164.14",
-    "date": "2026-12-08",
-    "bucket": "fix",
-    "scope": "exports",
-    "title": "ad-hoc cases carry every Population column, exports write level names and employees' Arabic names"
   }
 ];
